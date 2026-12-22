@@ -8,7 +8,8 @@ C'est la vraie barre de Windows qui est restylée, pas une imitation posée par-
 
 | Fichier | Rôle |
 | --- | --- |
-| `reglages-windhawk.json` | Les réglages à coller dans Windhawk |
+| `installateur/` | Le code de l'installateur en un clic |
+| `reglages-windhawk.json` | Les réglages, appliqués par l'installateur ou à coller dans Windhawk |
 | `apercu.html` | L'aperçu interactif : à ouvrir dans Edge ou Chrome, avec un bouton pour copier tes propres réglages |
 
 ## Avant de commencer
@@ -17,16 +18,33 @@ C'est la vraie barre de Windows qui est restylée, pas une imitation posée par-
 - La barre doit être en bas, centrée, à sa taille normale. Désactive les autres outils qui la modifient (ExplorerPatcher, StartAllBack, autres mods Windhawk).
 - Smart App Control bloque les mods Windhawk s'il est activé.
 
-## Installation
+## Installation en un clic
+
+1. Télécharge `Installer-Taskbar-refont` : ouvre le [dernier build réussi](https://github.com/Zerka-JS/Taskbar-refont/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess), descends jusqu'à **Artifacts** (il faut être connecté à GitHub), puis extrais le fichier `.exe` du zip.
+2. Ouvre-le et clique sur **Installer**.
+
+Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé (un certificat est payant). Clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
+
+L'installateur :
+
+- installe Windhawk 1.7.3 s'il n'y est pas, puis le mod MacOS Style Dock 1.2.7, téléchargés depuis leurs sites officiels et refusés si leur empreinte n'est pas la bonne ;
+- applique les réglages de ce dépôt ;
+- centre la barre, et masque Recherche et Vue des tâches.
+
+**Pour revenir en arrière**, relance-le et clique sur **Retirer**. Il remet ces trois réglages de Windows comme avant, et désinstalle Windhawk si c'est lui qui l'avait installé et que tu n'y as pas ajouté d'autres mods. Si tu avais déjà le mod, tu retrouves tes réglages. Seul l'ordre des applications épinglées peut rester modifié, car l'Explorateur de fichiers est placé en premier.
+
+## Installation à la main
 
 1. Installe Windhawk depuis [windhawk.net](https://windhawk.net/), ou avec `winget install RamenSoftware.Windhawk`.
 2. Dans Windhawk, ouvre **Explorer**, cherche **MacOS Style Dock** et installe-le.
 3. Sur la page du mod, ouvre l'onglet **Avancé**. Dans **Paramètres du mod**, remplace tout le texte par le contenu de `reglages-windhawk.json`, puis clique sur **Sauvegarder**.
 4. Pour un résultat plus net, masque Recherche, Vue des tâches et Widgets dans les paramètres de la barre des tâches de Windows.
 
-Colle toujours le fichier entier : Windhawk remplace tous les réglages d'un coup, et un réglage absent compte comme zéro.
+Colle toujours le fichier entier : Windhawk remplace tous les réglages d'un coup, et un réglage absent compte comme zéro. Pour revenir en arrière, désactive le mod dans Windhawk.
 
-**Pour revenir en arrière**, désactive le mod dans Windhawk : la barre d'origine revient. Seul l'ordre des applications épinglées peut rester modifié, car l'Explorateur de fichiers est placé en premier.
+## Thème clair ou sombre
+
+Le verre de droite est plus beau avec le thème sombre de Windows, celui de l'aperçu. En thème clair, l'heure et les icônes sont noires : le mod éclaircit alors le verre pour qu'elles restent lisibles, ce qui le rend gris sur un fond d'écran foncé. Pour changer seulement la barre et le menu Démarrer : **Paramètres > Personnalisation > Couleurs > Personnalisé**, puis **Sombre** pour le mode Windows.
 
 ## Ce qui change par rapport au mod d'origine
 
@@ -40,7 +58,7 @@ Colle toujours le fichier entier : Windhawk remplace tous les réglages d'un cou
 | Aperçu des fenêtres au survol | Non | Oui, comme sous Windows |
 | Point sous les applications | Neutre | Couleur d'accent pour l'application active, orange si elle demande ton attention |
 | Coin en bas à gauche | Ouvre la Vue des tâches | Désactivé |
-| Lisibilité à droite | Limite de luminosité à 80 | 50, pour lire l'heure sur un fond blanc |
+| Lisibilité à droite | Limite de luminosité à 80 | 50, pour lire l'heure sur tous les fonds |
 
 Le menu Démarrer s'ouvre au centre de l'écran. Pour le laisser à sa place habituelle, désactive **Control Start Menu** dans les paramètres du mod.
 
@@ -54,13 +72,18 @@ Si ces limites te gênent, mets **Edge Style** sur **Off** : tu gardes la même 
 
 ## Build
 
-À chaque envoi sur `main`, le workflow [Build](https://github.com/Zerka-JS/Taskbar-refont/actions/workflows/build.yml) vérifie que les réglages sont complets et compatibles avec la dernière version du mod, puis fabrique le paquet `taskbar-refont`. Pour le télécharger, ouvre le dernier build réussi et descends jusqu'à **Artifacts** (il faut être connecté à GitHub). Le bouton **Run workflow** le relance à la main.
+À chaque envoi sur `main`, le workflow [Build](https://github.com/Zerka-JS/Taskbar-refont/actions/workflows/build.yml) :
+
+- vérifie que les réglages sont complets et compatibles avec la dernière version du mod, puis fabrique le paquet `taskbar-refont` (réglages, aperçu et guide) ;
+- fabrique l'installateur et l'essaie sur Windows : il l'installe, contrôle la barre, redémarre l'Explorateur, puis retire tout. Les captures d'écran sont dans `captures`.
+
+Le bouton **Run workflow** le relance à la main. Pour passer à une version plus récente de Windhawk ou du mod, change ensemble la version et l'empreinte dans `installateur/Installation.cs`.
 
 Si tu modifies `reglages-windhawk.json`, reporte le changement dans `apercu.html` (entre `/*REGLAGES*/` et `/*FIN*/`), sinon le build échoue.
 
 ## État des vérifications
 
-Le format des réglages a été contrôlé avec le code de Windhawk 1.7.3 et la version 1.2.7 du mod, et l'aperçu a été testé dans Chromium. L'ensemble n'a pas encore été essayé sur un PC Windows.
+L'installateur, le Dock et le retour en arrière sont essayés à chaque build sur Windows Server 2025, qui a la même barre des tâches que Windows 11 24H2 (build 26100). L'aperçu a été testé dans Chromium. Rien n'a encore été essayé sur un PC de tous les jours, ni sur Windows 11 25H2.
 
 ## Licence
 

@@ -8,8 +8,11 @@ param(
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
-Add-Type -Namespace Essai -Name Clavier -MemberDefinition @'
+Add-Type -Namespace Essai -Name Entrees -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte touche, byte scan, uint options, IntPtr info);
+[DllImport("user32.dll")] public static extern void mouse_event(uint options, int x, int y, uint donnees, IntPtr info);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(
+    IntPtr fenetre, uint message, IntPtr w, string l, uint options, uint delai, out IntPtr resultat);
 '@
 
 $Exe = (Resolve-Path $Exe).Path
@@ -18,6 +21,7 @@ $journal = "$env:windir\Logs\Taskbar-refont.log"
 $cleMod = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods\macos-style-dock'
 $cleAvant = 'HKLM:\SOFTWARE\Taskbar-refont'
 $avancee = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+$themes = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $recherche = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'
 $attendus = Get-Content "$PSScriptRoot\..\reglages-windhawk.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:echecs = 0
@@ -43,6 +47,29 @@ function Capturer([string] $nom, [int] $bas = 0) {
         Write-Host '::endgroup::'
     }
     $image.Dispose()
+}
+
+function PixelsDifferents([string] $a, [string] $b) {
+    $x = New-Object Drawing.Bitmap "$Captures\$a.png"; $y = New-Object Drawing.Bitmap "$Captures\$b.png"
+    $n = 0
+    for ($i = 0; $i -lt $x.Width; $i += 4) {
+        for ($j = 0; $j -lt $x.Height; $j += 4) { if ($x.GetPixel($i, $j) -ne $y.GetPixel($i, $j)) { $n++ } }
+    }
+    $x.Dispose(); $y.Dispose()
+    return $n
+}
+
+function Souris([int] $x, [int] $y) {
+    $ecran = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    # En coordonnées absolues (0 à 65535), comme un vrai mouvement.
+    [Essai.Entrees]::mouse_event(0x8001, [int](65535 * $x / $ecran.Width), [int](65535 * $y / $ecran.Height), 0, [IntPtr]::Zero)
+}
+
+function Theme([int] $clair) {
+    Set-ItemProperty $themes SystemUsesLightTheme $clair -Type DWord
+    $resultat = [IntPtr]::Zero
+    [void][Essai.Entrees]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, 'ImmersiveColorSet', 2, 3000, [ref] $resultat)
+    Start-Sleep 3
 }
 
 function Lancer([string] $options) {
@@ -125,15 +152,30 @@ Start-Sleep 8   # les tuiles des icônes arrivent quelques secondes après le mo
 foreach ($options in 0, 2) {   # Win+Ctrl+Maj+G fige le verre, sinon la barre est absente des captures
     $touches = 0x5B, 0x11, 0x10, 0x47
     if ($options) { [array]::Reverse($touches) }
-    foreach ($t in $touches) { [Essai.Clavier]::keybd_event($t, 0, $options, [IntPtr]::Zero) }
+    foreach ($t in $touches) { [Essai.Entrees]::keybd_event($t, 0, $options, [IntPtr]::Zero) }
 }
 Start-Sleep 2
 Capturer '4-dock' 240
 $ecran = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-[Windows.Forms.Cursor]::Position = New-Object Drawing.Point ([int]($ecran.Width / 2)), ($ecran.Height - 40)
+foreach ($x in -60, -40, -20, 0) { Souris ($ecran.Width / 2 + $x) ($ecran.Height - 40); Start-Sleep -Milliseconds 100 }
 Start-Sleep 2
 Capturer '5-survol' 240
-[Windows.Forms.Cursor]::Position = New-Object Drawing.Point 10, 10
+Verifier 'les icônes réagissent au survol' ((PixelsDifferents '4-dock' '5-survol') -gt 50)
+Souris 10 10
+$themeAvant = [int](Reglage $themes SystemUsesLightTheme)
+Theme 0
+Capturer '6-theme-sombre' 240
+Theme $themeAvant
+
+Write-Host '== Nouvelle session'   # comme après un redémarrage : l'Explorateur repart de zéro
+$anciens = (Get-Process explorer).Id
+Stop-Process -Name explorer -Force
+for ($i = 0; $i -lt 60; $i++) {
+    Start-Sleep 1
+    if (@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object Id -notin $anciens) -and (DllDansLExplorateur)) { break }
+    if ($i -eq 15 -and -not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
+}
+Verifier 'le mod se recharge avec l''Explorateur' ((DllDansLExplorateur).Count -ge 1)
 
 Write-Host '== Réinstallation par-dessus'
 $avant = Reglage $cleAvant Avant
@@ -148,7 +190,7 @@ Verifier 'le mod a quitté l''Explorateur' ((DllDansLExplorateur).Count -eq 0)
 Verifier 'Windhawk est désinstallé' (-not (Get-Service Windhawk -ErrorAction SilentlyContinue))
 Verifier 'il ne reste pas de réglages' (-not (Test-Path $cleMod) -and -not (Test-Path $cleAvant))
 Start-Sleep 3
-Capturer '6-retire' 240
+Capturer '7-retire' 240
 
 Write-Host '== Chez quelqu''un qui avait déjà Windhawk et le mod'
 Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
