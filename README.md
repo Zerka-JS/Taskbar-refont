@@ -52,6 +52,12 @@ Le menu Démarrer s'ouvre au centre de l'écran. Pour le laisser à sa place hab
 
 Si ces limites te gênent, mets **Edge Style** sur **Off** : tu gardes la même barre en verre dépoli.
 
+## Build
+
+À chaque envoi sur `main`, le workflow [Build](https://github.com/Zerka-JS/Taskbar-refont/actions/workflows/build.yml) vérifie que les réglages sont complets et compatibles avec la dernière version du mod, puis fabrique le paquet `taskbar-refont`. Pour le télécharger, ouvre le dernier build réussi et descends jusqu'à **Artifacts** (il faut être connecté à GitHub). Le bouton **Run workflow** le relance à la main.
+
+Si tu modifies `reglages-windhawk.json`, reporte le changement dans `apercu.html` (entre `/*REGLAGES*/` et `/*FIN*/`), sinon le build échoue.
+
 ## État des vérifications
 
 Le format des réglages a été contrôlé avec le code de Windhawk 1.7.3 et la version 1.2.7 du mod, et l'aperçu a été testé dans Chromium. L'ensemble n'a pas encore été essayé sur un PC Windows.

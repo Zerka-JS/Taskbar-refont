@@ -1,0 +1,34 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paquet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Vérifier les réglages
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyyaml==6.0.3
+          "$RUNNER_TEMP/venv/bin/python" outils/verifier.py
+
+      - name: Fabriquer le paquet
+        uses: actions/upload-artifact@v7
+        with:
+          name: taskbar-refont
+          if-no-files-found: error
+          path: |
+            README.md
+            apercu.html
+            apercu.jpg
+            reglages-windhawk.json
