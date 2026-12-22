@@ -14,6 +14,14 @@ Add-Type -Namespace Essai -Name Entrees -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint options, int x, int y, uint donnees, IntPtr info);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(
     IntPtr fenetre, uint message, IntPtr w, string l, uint options, uint delai, out IntPtr resultat);
+[StructLayout(LayoutKind.Sequential)] struct BarreAppli {
+    public int Taille; public IntPtr Fenetre; public uint Message, Bord; public int G, H, D, B; public IntPtr Etat;
+}
+[DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint message, ref BarreAppli barre);
+public static void MasquageAuto(bool actif) {
+    var barre = new BarreAppli { Taille = Marshal.SizeOf(typeof(BarreAppli)), Etat = new IntPtr(actif ? 1 : 0) };
+    SHAppBarMessage(10 /* ABM_SETSTATE */, ref barre);
+}
 '@
 
 $Exe = (Resolve-Path $Exe).Path
@@ -149,13 +157,24 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
 }
 Get-Process explorer | ForEach-Object { Write-Host "Explorateur : processus $($_.Id), session $($_.SessionId) (ici : $((Get-Process -Id $PID).SessionId))" }
 if ($Scenario -eq 'cas-particuliers') {
-    Write-Host '== Retrait pendant que l''Explorateur redémarre'
-    # Le mod n'a alors pas l'occasion de couper le masquage automatique qu'il utilise.
+    Write-Host '== Retrait juste après l''ouverture de la session'
     Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
-    Stop-Process -Name explorer -Force
+    RedemarrerLExplorateur
     Verifier 'il réussit' ((Lancer '--silencieux --retirer') -eq 0)
     Verifier 'la barre d''origine est visible' (BarreVisible)
-    Capturer '1-retire-pendant' 240
+    Capturer '1-retire-tot' 240
+
+    Write-Host '== Retrait alors que le masquage automatique est resté activé'
+    # Le mod s'en sert, et peut le laisser ainsi si l'Explorateur s'arrête brusquement.
+    Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
+    Set-ItemProperty $cleMod Disabled 1 -Type DWord
+    Start-Sleep 5
+    [Essai.Entrees]::MasquageAuto($true)
+    Start-Sleep 2
+    Verifier 'la barre est masquée avant' (-not (BarreVisible))
+    Verifier 'il réussit' ((Lancer '--silencieux --retirer') -eq 0)
+    Verifier 'la barre d''origine est visible' (BarreVisible)
+    Capturer '2-retire-masquee' 240
 
     Write-Host '== Chez quelqu''un qui avait déjà Windhawk et le mod'
     Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
