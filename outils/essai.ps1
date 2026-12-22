@@ -127,16 +127,6 @@ function BarreVisible {
     [Windows.Forms.SystemInformation]::WorkingArea.Bottom -le [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height - 40
 }
 
-function VerifierBarreRevenue([string] $quoi) {
-    # Laisse dix secondes à l'Explorateur, et dit ce qui se passe s'il lui en faut plus de deux.
-    for ($i = 0; $i -lt 20 -and -not (BarreVisible); $i++) { Start-Sleep -Milliseconds 500 }
-    if ($i -gt 4) {
-        Write-Host "  Après $($i / 2) s : $([Essai.Entrees]::EtatBarre()), place libre jusqu'à y=$([Windows.Forms.SystemInformation]::WorkingArea.Bottom)"
-        Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    Explorateur $($_.Id), lancé à $($_.StartTime.ToString('HH:mm:ss'))" }
-    }
-    Verifier $quoi (BarreVisible)
-}
-
 function FigerLeVerre {
     # Win+Ctrl+Maj+G : sinon, la barre est absente des captures.
     foreach ($options in 0, 2) {
@@ -224,21 +214,35 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
 }
 Get-Process explorer | ForEach-Object { Write-Host "Explorateur : processus $($_.Id), session $($_.SessionId) (ici : $((Get-Process -Id $PID).SessionId))" }
 if ($Scenario -eq 'retraits') {
+    function RetirerPendant([scriptblock] $incident) {
+        # Provoque l'incident pendant la désinstallation de Windhawk.
+        $lignes = @(Get-Content $journal).Count
+        $p = Start-Process $Exe '--silencieux --retirer' -PassThru
+        $null = $p.Handle   # sinon, ExitCode reste vide
+        for ($i = 0; $i -lt 300 -and -not (Get-Content $journal -Encoding UTF8 | Select-Object -Skip $lignes | Select-String 'Désinstallation de Windhawk'); $i++) { Start-Sleep -Milliseconds 200 }
+        Start-Sleep 1
+        & $incident
+        $p.WaitForExit()
+        Verifier 'le retrait réussit' ($p.ExitCode -eq 0)
+        Verifier 'la barre est là dès la fin' (BarreVisible)
+        Write-Host "  $([Essai.Entrees]::EtatBarre())"
+    }
+    Write-Host '== L''Explorateur s''arrête pendant le retrait'
+    Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
+    RetirerPendant { Stop-Process -Name explorer -Force }
+    Write-Host '== La barre se masque pendant le retrait'
+    Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
+    RetirerPendant { [Essai.Entrees]::MasquageAuto($true) }
+
     Write-Host '== Installer, rouvrir la session, réinstaller, puis retirer aussitôt, plusieurs fois'
-    foreach ($tour in 1..6) {
+    foreach ($tour in 1..3) {
         Verifier "tour $tour : installation" ((Lancer '--silencieux') -eq 0)
         RedemarrerLExplorateur
         Start-Sleep 10
         FigerLeVerre
         Verifier "tour $tour : réinstallation" ((Lancer '--silencieux') -eq 0)
         Verifier "tour $tour : le retrait réussit" ((Lancer '--silencieux --retirer') -eq 0)
-        VerifierBarreRevenue "tour $tour : la barre d'origine est visible"
-        if (-not (BarreVisible)) {
-            Capturer "tour-$tour" 240
-            # Un aller-retour du masquage fait recalculer sa place à l'Explorateur.
-            [Essai.Entrees]::MasquageAuto($true); Start-Sleep 1; [Essai.Entrees]::MasquageAuto($false); Start-Sleep 2
-            Write-Host "  Après un aller-retour du masquage : $([Essai.Entrees]::EtatBarre()), visible : $(BarreVisible)"
-        }
+        Verifier "tour $tour : la barre est là dès la fin" (BarreVisible)
     }
     Terminer
 }
@@ -411,7 +415,7 @@ Verifier 'la barre a ses réglages d''avant' ((BarreWindows) -eq $barreAvant)
 Verifier 'le mod a quitté l''Explorateur' ((DllDansLExplorateur).Count -eq 0)
 Verifier 'Windhawk est désinstallé' (-not (Get-Service Windhawk -ErrorAction SilentlyContinue))
 Verifier 'il ne reste pas de réglages' (-not (Test-Path $cleMod) -and -not (Test-Path $cleAvant))
-VerifierBarreRevenue 'la barre d''origine est visible'
+Verifier 'la barre d''origine est visible' (BarreVisible)
 Capturer '8-retire' 240
 
 Terminer

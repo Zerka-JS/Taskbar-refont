@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Threading;
+using System.Windows.Forms;
 using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
@@ -201,10 +202,10 @@ namespace TaskbarRefont
             if (avant == null)
                 throw new Echec("Il n'y a rien à retirer.");
             Windhawk windhawk = Windhawk.Trouver();
+            var mod = avant["mod"] as Dictionary<string, object>;
             if (windhawk != null)
             {
                 etape("Retour à la barre d'origine…", -1);
-                var mod = avant["mod"] as Dictionary<string, object>;
                 if (mod != null)
                 {
                     windhawk.EcrireReglages((Dictionary<string, object>)mod["reglages"], true);
@@ -227,6 +228,9 @@ namespace TaskbarRefont
                 windhawk.Desinstaller();
             }
             Windhawk.Machine().DeleteSubKeyTree(CleAvant, false);
+            // Il arrive que la barre disparaisse encore pendant la désinstallation de Windhawk.
+            if (mod == null && !RemettreMasquage((bool)avant["masquage"], true))
+                throw new Echec("Tout est retiré, mais Windows n'affiche pas encore sa barre. Redémarre le PC pour la retrouver.");
         }
 
         // --- Vérifications ---
@@ -401,23 +405,42 @@ namespace TaskbarRefont
         /// <summary>
         /// Le mod se sert du masquage automatique de Windows et le remet en partant, sauf si la barre
         /// n'existe pas encore, juste après l'ouverture de la session : elle resterait alors masquée.
+        /// Avec « place », attend aussi que la barre ait retrouvé sa place en bas de l'écran.
         /// </summary>
-        static bool RemettreMasquage(bool voulu)
+        static bool RemettreMasquage(bool voulu, bool place = false)
         {
             var barre = new BarreAppli { Taille = Marshal.SizeOf(typeof(BarreAppli)), Etat = new IntPtr(voulu ? 1 : 0) };
             var delai = Stopwatch.StartNew();
             var stable = Stopwatch.StartNew();
+            var sansPlace = Stopwatch.StartNew();
             while (stable.ElapsedMilliseconds < 2000)
             {
                 if (delai.ElapsedMilliseconds > 30000)
                     return false;
                 if (FindWindow("Shell_TrayWnd", null) == IntPtr.Zero)
+                {
                     stable.Restart();
+                    sansPlace.Restart();
+                }
                 else if (MasquageAuto() != voulu)
                 {
                     Journal.Noter("Masquage automatique remis comme avant.");
                     SHAppBarMessage(10 /* ABM_SETSTATE */, ref barre);
                     stable.Restart();
+                }
+                else if (place && !voulu && SystemInformation.WorkingArea.Height >= SystemInformation.PrimaryMonitorSize.Height)
+                {
+                    stable.Restart();
+                    if (sansPlace.ElapsedMilliseconds > 5000)
+                    {
+                        // Un aller-retour du masquage fait recalculer sa place à l'Explorateur.
+                        Journal.Noter("La barre n'a pas sa place à l'écran : l'Explorateur la recalcule.");
+                        var masquee = new BarreAppli { Taille = barre.Taille, Etat = new IntPtr(1) };
+                        SHAppBarMessage(10 /* ABM_SETSTATE */, ref masquee);
+                        Thread.Sleep(500);
+                        SHAppBarMessage(10 /* ABM_SETSTATE */, ref barre);
+                        sansPlace.Restart();
+                    }
                 }
                 Thread.Sleep(200);
             }
