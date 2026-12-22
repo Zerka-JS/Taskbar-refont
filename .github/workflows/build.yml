@@ -10,6 +10,10 @@ on:
         description: Écrire aussi les captures d'écran dans le journal
         type: boolean
         default: false
+      version:
+        description: Publier l'installateur sous ce numéro, par exemple 1.0 (vide = ne rien publier)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -125,3 +129,42 @@ jobs:
         with:
           name: captures-${{ matrix.scenario }}
           path: captures
+
+  publier:
+    # Seulement sur demande, et seulement si tous les essais ont réussi.
+    if: inputs.version != '' && github.ref == 'refs/heads/main'
+    needs: [paquet, installateur]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Installer-Taskbar-refont
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ $VERSION =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "::error::Numéro de version invalide : $VERSION"; exit 1; }
+          empreinte=$(sha256sum Installer-Taskbar-refont.exe | cut -d' ' -f1)
+          cat >notes.md <<NOTES
+          Télécharge **Installer-Taskbar-refont.exe**, ouvre-le, puis choisis :
+
+          - **Installer** : la barre des tâches de Windows 11 devient un Dock en Liquid Glass ;
+          - **Ubuntu avec niri…** : un vrai Ubuntu 26.04 avec le bureau niri et le même Dock, à ouvrir depuis Windows.
+
+          Les deux se retirent avec le même programme. Retirer Ubuntu efface aussi ce que tu y as enregistré.
+
+          Il faut Windows 11 24H2 ou 25H2, sur un PC Intel ou AMD. Le programme n'est pas signé : si Windows le bloque, clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
+
+          Le [guide](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/README.md) explique tout, y compris [ce qui n'a pas encore été essayé](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/README.md#état-des-vérifications).
+
+          SHA-256 : \`$empreinte\`
+
+          Logiciels inclus : niri (GPL-3.0, avec une petite modification), Quickshell (LGPL-3.0) et xwayland-satellite (MPL-2.0). Leurs [sources exactes](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/ubuntu/paquet.sh) et la [modification de niri](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/ubuntu/niri/plein-ecran.patch) sont dans ce dépôt.
+          NOTES
+          gh release create "v$VERSION" Installer-Taskbar-refont.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Taskbar refont $VERSION" --notes-file notes.md

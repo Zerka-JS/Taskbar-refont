@@ -23,7 +23,7 @@ C'est la vraie barre de Windows qui est restylée, pas une imitation posée par-
 
 ## Installation en un clic
 
-1. Télécharge `Installer-Taskbar-refont` : ouvre le [dernier build réussi](https://github.com/Zerka-JS/Taskbar-refont/actions/workflows/build.yml?query=branch%3Amain+is%3Asuccess), descends jusqu'à **Artifacts** (il faut être connecté à GitHub), puis extrais le fichier `.exe` du zip.
+1. Télécharge [Installer-Taskbar-refont.exe](https://github.com/Zerka-JS/Taskbar-refont/releases/latest/download/Installer-Taskbar-refont.exe).
 2. Ouvre-le et clique sur **Installer**.
 
 Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé (un certificat est payant). Clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
@@ -136,7 +136,7 @@ Si ces limites te gênent, mets **Edge Style** sur **Off** : tu gardes la même 
 - compile le bureau d'Ubuntu, et le garde en réserve tant que ses sources ne changent pas ;
 - fabrique l'installateur et l'essaie sur Windows : il l'installe, contrôle la barre, redémarre l'Explorateur, puis retire tout. Il fait de même avec Ubuntu, ouvre le bureau niri et y lance des programmes. Les captures d'écran sont dans `captures-en-un-clic` et `captures-ubuntu`.
 
-Le bouton **Run workflow** le relance à la main. Pour passer à une version plus récente de Windhawk ou du mod, change ensemble la version et l'empreinte dans `installateur/Installation.cs`. Pour l'image d'Ubuntu, c'est dans `installateur/Ubuntu.cs`, et pour niri, Quickshell et xwayland-satellite, dans `ubuntu/paquet.sh`.
+Le bouton **Run workflow** le relance à la main. Avec un numéro de version, il publie aussi l'installateur dans les [Releases](https://github.com/Zerka-JS/Taskbar-refont/releases), si tous les essais ont réussi. Pour passer à une version plus récente de Windhawk ou du mod, change ensemble la version et l'empreinte dans `installateur/Installation.cs`. Pour l'image d'Ubuntu, c'est dans `installateur/Ubuntu.cs`, et pour niri, Quickshell et xwayland-satellite, dans `ubuntu/paquet.sh`.
 
 Si tu modifies `reglages-windhawk.json`, reporte le changement dans `apercu.html` (entre `/*REGLAGES*/` et `/*FIN*/`), sinon le build échoue.
 
