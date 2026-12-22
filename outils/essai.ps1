@@ -15,11 +15,14 @@ Add-Type -Namespace Essai -Name Entrees -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(
     IntPtr fenetre, uint message, IntPtr w, string l, uint options, uint delai, out IntPtr resultat);
 [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr fenetre, System.Text.StringBuilder texte, int taille);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr fenetre, System.Text.StringBuilder texte, int taille);
 public static string FenetreActive() {
     var texte = new System.Text.StringBuilder(256);
     GetWindowText(GetForegroundWindow(), texte, texte.Capacity);
-    return texte.ToString();
+    var classe = new System.Text.StringBuilder(64);
+    GetClassName(GetForegroundWindow(), classe, classe.Capacity);
+    return texte + " [" + classe + "]";
 }
 [StructLayout(LayoutKind.Sequential)] struct BarreAppli {
     public int Taille; public IntPtr Fenetre; public uint Message, Bord; public int G, H, D, B; public IntPtr Etat;
@@ -255,7 +258,15 @@ if ($Scenario -eq 'ubuntu') {
     Verifier 'les deux raccourcis sont posés' (@($raccourcis | Where-Object { Test-Path $_ }).Count -eq 2)
 
     Write-Host '== Ouverture du bureau'
+    function AttendreDevant([int] $secondes) {
+        for ($i = 0; $i -lt 2 * $secondes -and [Essai.Entrees]::FenetreActive() -notlike 'Ubuntu niri*RAIL_WINDOW*'; $i++) { Start-Sleep -Milliseconds 500 }
+        Write-Host "  Fenêtre active après $([int]($i / 2)) s : $([Essai.Entrees]::FenetreActive())"
+        [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) |
+            ForEach-Object { Write-Host "    ouverte : $($_.Current.Name) [$($_.Current.ClassName)]" }
+        [Essai.Entrees]::FenetreActive() -like 'Ubuntu niri*RAIL_WINDOW*'
+    }
     if (Bouton 'Ouvrir') { Cliquer 'Ouvrir' } else { Cliquer 'Fermer'; Start-Process $raccourcis[1] }
+    Verifier 'le bureau passe devant' (AttendreDevant 90)
     $ici = (wsl.exe -d Ubuntu-niri --exec wslpath -u ($PSScriptRoot -replace '\\', '/')).Trim()
     $la = (wsl.exe -d Ubuntu-niri --exec wslpath -u ((Resolve-Path $Captures).Path -replace '\\', '/')).Trim()
     $ErrorActionPreference = 'Continue'   # sinon, une ligne écrite sur la sortie d'erreur arrête tout
@@ -274,6 +285,17 @@ if ($Scenario -eq 'ubuntu') {
     $code = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     Verifier 'le bureau passe tous ses contrôles' ($code -eq 0)
+
+    Write-Host '== Ouverture par le raccourci'
+    # Win+R, comme une personne : Windows ne donne le premier plan qu'à ce qui suit une vraie touche.
+    foreach ($options in 0, 2) { foreach ($t in (0x5B, 0x5B), (0x52, 0x13)) { [Essai.Entrees]::keybd_event($t[0], $t[1], $options, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 } }
+    Start-Sleep 2
+    [Windows.Forms.Clipboard]::SetText("`"$($raccourcis[1])`"")
+    [Windows.Forms.SendKeys]::SendWait('^v'); Start-Sleep 1
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Verifier 'le bureau passe devant' (AttendreDevant 60)
+    Start-Sleep 5
+    Capturer '4-par-le-raccourci'
     foreach ($image in Get-ChildItem "$Captures\niri-*.png") {
         if ($CapturesDansLeJournal) {
             $bitmap = New-Object Drawing.Bitmap $image.FullName; $flux = New-Object IO.MemoryStream

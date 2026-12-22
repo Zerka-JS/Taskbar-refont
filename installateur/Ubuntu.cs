@@ -5,11 +5,13 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace TaskbarRefont
@@ -105,11 +107,50 @@ namespace TaskbarRefont
                 Directory.Delete(Dossier, true);
         }
 
-        /// <summary>Ouvre le bureau sans les droits d'administrateur de ce programme.</summary>
-        public static void Ouvrir()
+        /// <summary>
+        /// Ouvre le bureau, sans les droits d'administrateur de ce programme, et le met devant :
+        /// Windows laisse sinon sa fenêtre derrière celle qui était active.
+        /// </summary>
+        public void Ouvrir()
         {
+            etape("Le premier démarrage prend quelques secondes…", -1);
             Process.Start("explorer.exe", "\"" + Raccourcis().First() + "\"");
+            for (int i = 0; i < 240; i++)
+            {
+                Thread.Sleep(250);
+                IntPtr fenetre = FenetreDuBureau();
+                if (fenetre == IntPtr.Zero)
+                    continue;
+                Thread.Sleep(1000);   // le temps qu'elle prenne sa taille
+                SetForegroundWindow(fenetre);
+                return;
+            }
+            throw new Echec("Ubuntu met trop de temps à s'ouvrir. Redémarre le PC, puis essaie le raccourci « Ubuntu niri » du bureau.");
         }
+
+        static IntPtr FenetreDuBureau()
+        {
+            IntPtr trouvee = IntPtr.Zero;
+            EnumWindows((fenetre, rien) =>
+            {
+                var classe = new StringBuilder(64);
+                var titre = new StringBuilder(128);
+                GetClassName(fenetre, classe, classe.Capacity);
+                GetWindowText(fenetre, titre, titre.Capacity);
+                // WSLg affiche les fenêtres de Linux dans des « RAIL_WINDOW », et peut ajouter le nom de la distribution au titre.
+                if (IsWindowVisible(fenetre) && classe.ToString() == "RAIL_WINDOW" && titre.ToString().StartsWith("Ubuntu niri"))
+                    trouvee = fenetre;
+                return trouvee == IntPtr.Zero;
+            }, IntPtr.Zero);
+            return trouvee;
+        }
+
+        delegate bool VoirFenetre(IntPtr fenetre, IntPtr rien);
+        [DllImport("user32.dll")] static extern bool EnumWindows(VoirFenetre voir, IntPtr rien);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr fenetre);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr fenetre);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr fenetre, StringBuilder texte, int taille);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr fenetre, StringBuilder texte, int taille);
 
         // --- WSL ---
 

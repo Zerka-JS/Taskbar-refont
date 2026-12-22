@@ -144,7 +144,7 @@ namespace TaskbarRefont
             image.Montrer("ubuntu.jpg");
             if (Ubuntu.Installe())
                 Afficher("Ubuntu avec niri est installé", "Ouvre-le ici, ou avec « Ubuntu niri » dans le menu Démarrer. " +
-                         "« Mettre à jour » garde tes fichiers.", new Choix("Ouvrir", () => { Ubuntu.Ouvrir(); Close(); }),
+                         "« Mettre à jour » garde tes fichiers.", new Choix("Ouvrir", OuvrirUbuntu),
                          new Choix("Mettre à jour", InstallerUbuntu), new Choix("Retirer", RetirerUbuntu));
             else
                 Afficher("Ubuntu avec niri, dans Windows", "Un vrai Ubuntu 26.04 en plein écran, avec le bureau niri et le même " +
@@ -223,11 +223,16 @@ namespace TaskbarRefont
                 if (fini)
                     Afficher("Ubuntu est prêt", "Ouvre-le ici, ou plus tard avec « Ubuntu niri » sur le bureau ou dans le menu " +
                              "Démarrer. La touche Alt remplace la touche Windows dans niri : Alt + O montre toutes les fenêtres.",
-                             new Choix("Ouvrir", () => { Ubuntu.Ouvrir(); Close(); }), Fermer);
+                             new Choix("Ouvrir", OuvrirUbuntu), Fermer);
                 else
                     Afficher("Redémarre ton PC", "Windows vient d'activer ce qu'il faut pour Linux. Redémarre le PC, relance ce " +
                              "programme et choisis encore « Ubuntu avec niri… » pour finir.", Fermer);
             });
+        }
+
+        void OuvrirUbuntu()
+        {
+            Lancer("Ouverture d'Ubuntu", etape => { new Ubuntu(etape).Ouvrir(); return true; }, fini => Close());
         }
 
         void RetirerUbuntu()
