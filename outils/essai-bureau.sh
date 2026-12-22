@@ -30,6 +30,11 @@ echo "  Langue : $LANG, compte : $(whoami), dossiers : $(ls ~ | paste -sd' ')"
 echo "  Son : $(PULSE_SERVER=unix:/mnt/wslg/PulseServer pactl get-sink-volume @DEFAULT_SINK@ 2>&1 | head -n 1)"
 capturer niri-1-bureau
 
+# essai.ps1 tape alors ces touches côté Windows, comme une personne.
+echo 'TOUCHES Alt+Espace'
+verifier 'Alt+Espace, tapé dans Windows, ouvre le menu Démarrer' attendre 8 couche menus
+quickshell ipc -p /usr/share/taskbar-refont/dock call menu ouvrir ''
+
 niri msg action spawn -- nautilus --new-window
 niri msg action spawn -- foot
 verifier 'les fichiers s'\''ouvrent dans le bureau' attendre 30 fenetre org.gnome.Nautilus

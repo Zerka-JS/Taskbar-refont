@@ -252,7 +252,12 @@ if ($Scenario -eq 'ubuntu') {
     $ici = (wsl.exe -d Ubuntu-niri --exec wslpath -u ($PSScriptRoot -replace '\\', '/')).Trim()
     $la = (wsl.exe -d Ubuntu-niri --exec wslpath -u ((Resolve-Path $Captures).Path -replace '\\', '/')).Trim()
     $ErrorActionPreference = 'Continue'   # sinon, une ligne écrite sur la sortie d'erreur arrête tout
-    wsl.exe -d Ubuntu-niri --exec bash "$ici/essai-bureau.sh" $la 2>&1 | ForEach-Object { Write-Host "$_" }
+    wsl.exe -d Ubuntu-niri --exec bash "$ici/essai-bureau.sh" $la 2>&1 | ForEach-Object {
+        Write-Host "$_"
+        if ("$_" -like 'TOUCHES Alt+Espace*') {
+            foreach ($options in 0, 2) { foreach ($t in 0x12, 0x20) { [Essai.Entrees]::keybd_event($t, 0, $options, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 } }
+        }
+    }
     $code = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     Verifier 'le bureau passe tous ses contrôles' ($code -eq 0)

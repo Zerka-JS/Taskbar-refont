@@ -69,6 +69,7 @@ binds {
     Mod+F hotkey-overlay-title="Toute la largeur" { maximize-column; }
     Mod+Shift+F hotkey-overlay-title="Plein écran" { fullscreen-window; }
     Mod+C hotkey-overlay-title="Centrer" { center-column; }
+    Mod+F11 repeat=false hotkey-overlay-title="Ubuntu en fenêtre ou en plein écran" { spawn "pkill" "-USR1" "-x" "niri"; }
     Mod+V hotkey-overlay-title="Fenêtre libre ou rangée" { toggle-window-floating; }
     Mod+Comma { consume-or-expel-window-left; }
     Mod+Semicolon { consume-or-expel-window-right; }
