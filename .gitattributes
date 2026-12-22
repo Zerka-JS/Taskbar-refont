@@ -1,0 +1,4 @@
+# Lus par Ubuntu, même quand le dépôt est copié sous Windows.
+ubuntu/** text=auto eol=lf
+outils/*.sh text eol=lf
+*.png binary

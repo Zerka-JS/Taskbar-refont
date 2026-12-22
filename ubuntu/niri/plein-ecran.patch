@@ -1,0 +1,142 @@
+diff --git a/src/backend/mod.rs b/src/backend/mod.rs
+index 49fbc6b..69d79ce 100644
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -125,6 +125,12 @@ impl Backend {
+         }
+     }
+ 
++    pub fn toggle_winit_fullscreen(&self) {
++        if let Backend::Winit(winit) = self {
++            winit.toggle_fullscreen();
++        }
++    }
++
+     pub fn toggle_debug_tint(&mut self) {
+         match self {
+             Backend::Tty(tty) => tty.toggle_debug_tint(),
+diff --git a/src/backend/winit.rs b/src/backend/winit.rs
+index a9bcc51..907b1c8 100644
+--- a/src/backend/winit.rs
++++ b/src/backend/winit.rs
+@@ -12,12 +12,12 @@ use smithay::backend::renderer::damage::OutputDamageTracker;
+ use smithay::backend::renderer::gles::GlesRenderer;
+ use smithay::backend::renderer::{DebugFlags, ImportDma, ImportEgl, Renderer};
+ use smithay::backend::winit::{self, WinitEvent, WinitGraphicsBackend};
+-use smithay::output::{Mode, Output, PhysicalProperties, Subpixel};
++use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
+ use smithay::reexports::calloop::LoopHandle;
+ use smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
+ use smithay::reexports::winit::dpi::LogicalSize;
+ use smithay::reexports::winit::platform::wayland::WindowAttributesExtWayland;
+-use smithay::reexports::winit::window::Window;
++use smithay::reexports::winit::window::{Fullscreen, Window};
+ use smithay::wayland::dmabuf::{DmabufFeedbackBuilder, DmabufGlobal};
+ use smithay::wayland::presentation::Refresh;
+ 
+@@ -43,11 +43,15 @@ impl Winit {
+     ) -> Result<Self, winit::Error> {
+         let _span = tracy_client::span!("Winit::new");
+ 
+-        let builder = Window::default_attributes()
++        // Taskbar-refont: the launcher picks the title and asks for a full-screen window.
++        let mut builder = Window::default_attributes()
+             .with_inner_size(LogicalSize::new(1280.0, 800.0))
+             // .with_resizable(false)
+-            .with_title("niri")
++            .with_title(std::env::var("NIRI_WINIT_TITLE").unwrap_or_else(|_| "niri".to_owned()))
+             .with_name("niri", "");
++        if std::env::var_os("NIRI_WINIT_FULLSCREEN").is_some() {
++            builder = builder.with_fullscreen(Some(Fullscreen::Borderless(None)));
++        }
+         let (backend, winit) = winit::init_from_attributes(builder)?;
+ 
+         let output = Output::new(
+@@ -102,17 +106,27 @@ impl Winit {
+ 
+         event_loop
+             .insert_source(winit, move |event, _, state| match event {
+-                WinitEvent::Resized { size, .. } => {
++                WinitEvent::Resized { size, scale_factor } => {
+                     let winit = state.backend.winit();
++
++                    // Taskbar-refont: follow the scale of the screen the window is on, unless the
++                    // config sets one.
++                    let scale = {
++                        let config = winit.config.borrow();
++                        let name = winit.output.user_data().get::<OutputName>().unwrap();
++                        let configured = config.outputs.find(name).and_then(|o| o.scale);
++                        configured.is_none().then_some(Scale::Fractional(scale_factor))
++                    };
+                     winit.output.change_current_state(
+                         Some(Mode {
+                             size,
+                             refresh: 60_000,
+                         }),
+                         None,
+-                        None,
++                        scale,
+                         None,
+                     );
++                    let logical_size = logical_output(&winit.output);
+ 
+                     {
+                         let mut ipc_outputs = winit.ipc_outputs.lock().unwrap();
+@@ -121,8 +135,7 @@ impl Winit {
+                         mode.width = size.w.clamp(0, u16::MAX as i32) as u16;
+                         mode.height = size.h.clamp(0, u16::MAX as i32) as u16;
+                         if let Some(logical) = output.logical.as_mut() {
+-                            logical.width = size.w as u32;
+-                            logical.height = size.h as u32;
++                            *logical = logical_size;
+                         }
+                         state.niri.ipc_outputs_changed = true;
+                     }
+@@ -301,6 +314,15 @@ impl Winit {
+         rv
+     }
+ 
++    /// Taskbar-refont: SIGUSR1 switches between a full-screen and a normal window.
++    pub fn toggle_fullscreen(&self) {
++        let window = self.backend.window();
++        window.set_fullscreen(match window.fullscreen() {
++            Some(_) => None,
++            None => Some(Fullscreen::Borderless(None)),
++        });
++    }
++
+     pub fn toggle_debug_tint(&mut self) {
+         let renderer = self.backend.renderer();
+         renderer.set_debug_flags(renderer.debug_flags() ^ DebugFlags::TINT);
+diff --git a/src/utils/signals.rs b/src/utils/signals.rs
+index 73e3f10..28925ac 100644
+--- a/src/utils/signals.rs
++++ b/src/utils/signals.rs
+@@ -47,8 +47,18 @@ mod platform {
+ 
+         handle
+             .insert_source(
+-                Signals::new(&[Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP]).unwrap(),
++                Signals::new(&[
++                    Signal::SIGINT,
++                    Signal::SIGTERM,
++                    Signal::SIGHUP,
++                    Signal::SIGUSR1,
++                ])
++                .unwrap(),
+                 |event, _, state| {
++                    if event.signal() == Signal::SIGUSR1 {
++                        state.backend.toggle_winit_fullscreen();
++                        return;
++                    }
+                     info!("quitting due to receiving signal {:?}", event.signal());
+                     state.niri.stop_signal.stop();
+                 },
+@@ -81,6 +91,7 @@ mod platform {
+             add_signal(&mut set, libc::SIGINT)?;
+             add_signal(&mut set, libc::SIGTERM)?;
+             add_signal(&mut set, libc::SIGHUP)?;
++            add_signal(&mut set, libc::SIGUSR1)?;
+         }
+         Ok(set)
+     }

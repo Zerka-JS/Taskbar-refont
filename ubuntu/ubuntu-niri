@@ -1,0 +1,85 @@
+#!/bin/bash
+# Ouvre le bureau niri dans une fenêtre plein écran de Windows, à travers WSLg.
+set -u
+export PATH=/usr/lib/taskbar-refont:$PATH
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+export XDG_RUNTIME_DIR
+reglages=$HOME/.config/taskbar-refont
+journal=$HOME/.local/state/taskbar-refont
+mkdir -p "$reglages" "$journal"
+exec >"$journal/ubuntu-niri.log" 2>&1
+
+# Au premier démarrage d'Ubuntu, systemd met quelques secondes à préparer la session.
+for _ in $(seq 100); do [ -d "$XDG_RUNTIME_DIR" ] && break; sleep .1; done
+[ -d "$XDG_RUNTIME_DIR" ] || { XDG_RUNTIME_DIR=$(mktemp -d); export XDG_RUNTIME_DIR; }
+
+# Un seul bureau à la fois.
+exec 9>"$XDG_RUNTIME_DIR/ubuntu-niri.verrou"
+flock -n 9 || { echo "Déjà ouvert."; exit 0; }
+
+# La fenêtre s'ouvre chez Windows : on vise l'affichage de WSLg, pas celui d'un ancien bureau.
+for prise in "$XDG_RUNTIME_DIR/wayland-0" /mnt/wslg/runtime-dir/wayland-0; do
+    [ -S "$prise" ] && { export WAYLAND_DISPLAY=$prise; break; }
+done
+[ -S /mnt/wslg/PulseServer ] && export PULSE_SERVER=unix:/mnt/wslg/PulseServer
+
+# WSLg occupe ce dossier, en lecture seule. niri y crée ses propres prises, sans quoi les vieux
+# programmes (X11) s'ouvriraient chez Windows au lieu de s'ouvrir dans le bureau.
+if [ -L /tmp/.X11-unix ] || [ "$(stat -c '%u %a' /tmp/.X11-unix)" != "0 1777" ] || ! touch /tmp/.X11-unix/.essai; then
+    sudo -n sh -c 'umount -l /tmp/.X11-unix; [ -L /tmp/.X11-unix ] && rm /tmp/.X11-unix; install -d -m 1777 /tmp/.X11-unix'
+fi
+rm -f /tmp/.X11-unix/.essai
+
+# Le clavier de Windows. niri reçoit les touches brutes : il doit connaître la disposition.
+registre() { timeout 5 /mnt/c/Windows/System32/reg.exe query "HKCU\\Keyboard Layout\\$1" /v "$2" 2>/dev/null | tr -d '\r' | awk '/REG_SZ/{print tolower($NF)}'; }
+code=$(registre Preload 1)
+remplace=$([ -n "$code" ] && registre Substitutes "$code")
+code=${remplace:-$code}
+# Les quatre derniers chiffres disent la langue ; les premiers, une variante.
+case $code in
+    0001040c) clavier='fr afnor' ;;     0002040c) clavier='fr bepo_afnor' ;;  *040c) clavier=fr ;;
+    *080c|*0813) clavier=be ;;          0000100c) clavier='ch fr' ;;          *0807) clavier=ch ;;
+    00001009) clavier=ca ;;             00011009) clavier='ca multix' ;;      *0c0c) clavier='ca fr-legacy' ;;
+    00020409) clavier='us intl' ;;      00010409) clavier='us dvorak' ;;      *0409) clavier=us ;;
+    *0809) clavier=gb ;;  *0407) clavier=de ;;  *040a|*0c0a) clavier=es ;;  *080a) clavier=latam ;;
+    *0410) clavier=it ;;  *0816) clavier=pt ;;  *0416) clavier=br ;;  *0413) clavier=nl ;;  *0414) clavier=no ;;
+    *041d) clavier=se ;;  *0406) clavier=dk ;;  *040b) clavier=fi ;;  *0415) clavier=pl ;;  *0405) clavier=cz ;;
+    *040e) clavier=hu ;;  *0418) clavier=ro ;;  *041f) clavier=tr ;;  *0419) clavier=ru ;;  *0422) clavier=ua ;;
+    *0408) clavier=gr ;;  *0411) clavier=jp ;;  *0412) clavier=kr ;;
+    *) clavier= ;;
+esac
+ecrire_clavier() {   # disposition [variante]
+    printf 'input { keyboard { xkb { layout "%s"; %s}; }; }\n' "$1" "${2:+variant \"$2\"; }"
+}
+if [ -n "$clavier" ]; then
+    { echo "// Écrit à chaque ouverture, d'après le clavier de Windows ($code)."; ecrire_clavier $clavier; } >"$reglages/clavier.kdl"
+elif [ ! -e "$reglages/clavier.kdl" ]; then
+    { echo "// Clavier de Windows non reconnu (« $code »). Mets le tien ici, par exemple \"fr\"."; ecrire_clavier us; } >"$reglages/clavier.kdl"
+fi
+
+config=/usr/share/taskbar-refont/niri/config.kdl
+[ -f "$HOME/.config/niri/config.kdl" ] && niri validate -c "$HOME/.config/niri/config.kdl" && config=$HOME/.config/niri/config.kdl
+
+export XDG_CURRENT_DESKTOP=niri XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland
+export XDG_CONFIG_DIRS=/usr/share/taskbar-refont/xdg:${XDG_CONFIG_DIRS:-/etc/xdg}
+export NIRI_WINIT_FULLSCREEN=1 NIRI_WINIT_TITLE="Ubuntu niri"
+
+ouvrir() {
+    if [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+        export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+        systemctl --user stop xdg-desktop-portal xdg-desktop-portal-gtk
+        niri -c "$config" 9>&-
+    else
+        dbus-run-session -- niri -c "$config" 9>&-
+    fi
+}
+debut=$SECONDS
+ouvrir; code=$?
+# Un pilote graphique récalcitrant arrête niri aussitôt : on recommence sans carte graphique.
+if [ $code -ne 0 ] && [ $((SECONDS - debut)) -lt 15 ]; then
+    echo "niri s'est arrêté (code $code). Nouvel essai sans la carte graphique."
+    export LIBGL_ALWAYS_SOFTWARE=1
+    ouvrir; code=$?
+fi
+systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY NIRI_SOCKET XDG_CURRENT_DESKTOP
+exit $code

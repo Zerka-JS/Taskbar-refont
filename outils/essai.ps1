@@ -1,9 +1,9 @@
 ﻿# Essaie l'installateur sur un vrai Windows : installe d'un clic, contrôle, puis retire.
-# À lancer sur une machine jetable (celle du workflow) : Windhawk y est installé puis désinstallé.
+# À lancer sur une machine jetable (celle du workflow) : Windhawk, puis Ubuntu, y sont installés et retirés.
 param(
     [Parameter(Mandatory)] [string] $Exe,
     [Parameter(Mandatory)] [string] $Captures,
-    [Parameter(Mandatory)] [ValidateSet('en-un-clic', 'cas-particuliers')] [string] $Scenario,
+    [Parameter(Mandatory)] [ValidateSet('en-un-clic', 'cas-particuliers', 'ubuntu')] [string] $Scenario,
     [switch] $CapturesDansLeJournal
 )
 $ErrorActionPreference = 'Stop'
@@ -140,6 +140,45 @@ function VerifierInstallation {
     Verifier 'la barre est centrée, sans Recherche ni Vue des tâches' ((BarreWindows) -eq '1|0|0')
 }
 
+# --- La fenêtre de l'installateur, pilotée comme le ferait une personne ---
+
+function Textes {
+    $racine = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $script:parPid)
+    if ($racine) { @($racine.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) }
+}
+
+function Bouton([string] $nom) {
+    Textes | Where-Object { $_.Current.Name -eq $nom -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
+}
+
+function Cliquer([string] $nom) {
+    $bouton = Bouton $nom
+    if ($bouton) { $bouton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    else { Verifier "le bouton « $nom » existe" $false }
+}
+
+function OuvrirLaFenetre {
+    $fenetre = Start-Process $Exe -PassThru
+    $script:parPid = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $fenetre.Id
+    for ($i = 0; $i -lt 60 -and -not (Bouton 'Installer'); $i++) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep 1
+}
+
+function CliquerEtAttendre([string] $nom, [int] $secondes) {
+    # Clique, montre les étapes qui passent, et rend tout le texte affiché à la fin.
+    $chrono = [Diagnostics.Stopwatch]::StartNew()
+    Cliquer $nom
+    $derniere = ''
+    while ($chrono.Elapsed.TotalSeconds -lt $secondes -and -not (Bouton 'Fermer')) {
+        $etape = (Textes | Where-Object { $_.Current.Name -like '*…' } | Select-Object -First 1).Current.Name
+        if ($etape -and $etape -ne $derniere) { Write-Host "  $([int]$chrono.Elapsed.TotalSeconds) s  $etape"; $derniere = $etape }
+        Start-Sleep -Milliseconds 250
+    }
+    $fin = @(Textes | ForEach-Object { $_.Current.Name }) -join ' / '
+    Write-Host "  $([int]$chrono.Elapsed.TotalSeconds) s  $fin"
+    $fin
+}
+
 function Terminer {
     Write-Host '== Journal'
     Get-Content $journal -Encoding UTF8 | ForEach-Object { Write-Host "  $_" }
@@ -189,6 +228,55 @@ if ($Scenario -eq 'cas-particuliers') {
     Terminer
 }
 
+if ($Scenario -eq 'ubuntu') {
+    $env:WSL_UTF8 = '1'
+    $raccourcis = 'Programs', 'Desktop' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'Ubuntu niri.lnk' }
+    function Distributions { @(wsl.exe --list --quiet 2>$null | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    $avant = Distributions
+    Write-Host "WSL : $((wsl.exe --version) -join ' | ')"
+    Write-Host "Distributions avant : $avant"
+
+    Write-Host '== Installation en un clic'
+    OuvrirLaFenetre
+    Cliquer 'Ubuntu avec niri…'
+    Start-Sleep 1
+    Capturer '1-page-ubuntu'
+    $fin = CliquerEtAttendre 'Installer' 900
+    Verifier 'la fenêtre annonce « Ubuntu est prêt »' ($fin -like '*Ubuntu est prêt*')
+    Capturer '2-fini'
+    Verifier 'Ubuntu est là' ((Distributions) -contains 'Ubuntu-niri')
+    Verifier 'les deux raccourcis sont posés' (@($raccourcis | Where-Object { Test-Path $_ }).Count -eq 2)
+
+    Write-Host '== Ouverture du bureau'
+    if (Bouton 'Ouvrir') { Cliquer 'Ouvrir' } else { Cliquer 'Fermer'; Start-Process $raccourcis[1] }
+    $ici = (wsl.exe -d Ubuntu-niri --exec wslpath -u ($PSScriptRoot -replace '\\', '/')).Trim()
+    $la = (wsl.exe -d Ubuntu-niri --exec wslpath -u ((Resolve-Path $Captures).Path -replace '\\', '/')).Trim()
+    $ErrorActionPreference = 'Continue'   # sinon, une ligne écrite sur la sortie d'erreur arrête tout
+    wsl.exe -d Ubuntu-niri --exec bash "$ici/essai-bureau.sh" $la 2>&1 | ForEach-Object { Write-Host "$_" }
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    Verifier 'le bureau passe tous ses contrôles' ($code -eq 0)
+    Capturer '3-bureau-dans-windows'
+    foreach ($image in Get-ChildItem "$Captures\niri-*.png") {
+        if ($CapturesDansLeJournal) {
+            $bitmap = New-Object Drawing.Bitmap $image.FullName; $flux = New-Object IO.MemoryStream
+            $bitmap.Save($flux, [Drawing.Imaging.ImageFormat]::Jpeg); $bitmap.Dispose()
+            Write-Host "CAPTURE $($image.BaseName) $([Convert]::ToBase64String($flux.ToArray()))"
+        }
+    }
+
+    Write-Host '== Mise à jour par-dessus'
+    wsl.exe -d Ubuntu-niri --exec sh -c 'echo important > ~/Documents/a-garder.txt'
+    Verifier 'elle réussit' ((Lancer '--silencieux --ubuntu') -eq 0)
+    Verifier 'les fichiers sont toujours là' ("$(wsl.exe -d Ubuntu-niri --exec sh -c 'cat ~/Documents/a-garder.txt')".Trim() -eq 'important')
+
+    Write-Host '== Retrait'
+    Verifier 'il réussit' ((Lancer '--silencieux --ubuntu --retirer') -eq 0)
+    Verifier 'les autres distributions sont intactes' ("$(Distributions)" -eq "$avant")
+    Verifier 'il ne reste ni raccourci ni dossier' (-not (@($raccourcis) + "$env:LOCALAPPDATA\Taskbar-refont" | Where-Object { Test-Path $_ }))
+    Terminer
+}
+
 Set-ItemProperty $avancee TaskbarAl 0 -Type DWord   # une barre à gauche, pour vérifier qu'elle y revient
 Remove-ItemProperty $avancee ShowTaskViewButton -ErrorAction SilentlyContinue
 $barreAvant = BarreWindows
@@ -196,32 +284,12 @@ Start-Sleep 2
 Capturer '1-avant'
 
 Write-Host '== Installation en un clic'
-$fenetre = Start-Process $Exe -PassThru
-$parPid = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $fenetre.Id
-function Textes {
-    $racine = [Windows.Automation.AutomationElement]::RootElement.FindFirst('Children', $parPid)
-    if ($racine) { @($racine.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) }
-}
-function Bouton([string] $nom) {
-    Textes | Where-Object { $_.Current.Name -eq $nom -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' } | Select-Object -First 1
-}
-for ($i = 0; $i -lt 60 -and -not (Bouton 'Installer'); $i++) { Start-Sleep -Milliseconds 500 }
-Start-Sleep 1
+OuvrirLaFenetre
 Capturer '2-fenetre'
-$chrono = [Diagnostics.Stopwatch]::StartNew()
-(Bouton 'Installer').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-$derniere = ''
-while ($chrono.Elapsed.TotalSeconds -lt 420 -and -not (Bouton 'Fermer')) {
-    $etape = (Textes | Where-Object { $_.Current.Name -like '*…' } | Select-Object -First 1).Current.Name
-    if ($etape -and $etape -ne $derniere) { Write-Host "  $([int]$chrono.Elapsed.TotalSeconds) s  $etape"; $derniere = $etape }
-    Start-Sleep -Milliseconds 250
-}
-$fin = @(Textes | ForEach-Object { $_.Current.Name }) -join ' / '
-Write-Host "  $([int]$chrono.Elapsed.TotalSeconds) s  $fin"
+$fin = CliquerEtAttendre 'Installer' 420
 Verifier 'la fenêtre annonce « C''est prêt »' ($fin -like '*C''est prêt*')
 Capturer '3-fini'
-$bouton = Bouton 'Fermer'
-if ($bouton) { $bouton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+Cliquer 'Fermer'
 VerifierInstallation
 
 Write-Host '== Rendu'

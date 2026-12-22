@@ -1,0 +1,8 @@
+#!/bin/sh
+# Lancé par niri : prévient le système que les programmes doivent s'ouvrir ici, puis ouvre le Dock.
+variables="WAYLAND_DISPLAY DISPLAY NIRI_SOCKET XDG_CURRENT_DESKTOP XDG_SESSION_TYPE"
+dbus-update-activation-environment --systemd $variables 2>/dev/null || dbus-update-activation-environment $variables
+xdg-user-dirs-update
+# niri range les fenêtres au lieu de les réduire : seuls « agrandir » et « fermer » ont un sens.
+gsettings set org.gnome.desktop.wm.preferences button-layout ':maximize,close'
+exec quickshell --no-duplicate -p /usr/share/taskbar-refont/dock

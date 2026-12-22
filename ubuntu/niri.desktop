@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ubuntu niri
+Comment=Le bureau niri et son Dock en verre
+Exec=ubuntu-niri
+Icon=ubuntu-niri
+Terminal=false
+Categories=System;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -18,7 +19,8 @@ namespace TaskbarRefont
     {
         /// <summary>
         /// Sans option, ouvre la fenêtre. « --silencieux » installe sans fenêtre, et
-        /// « --silencieux --retirer » retire. Renvoie 0 si tout va bien ; sinon, voir le journal.
+        /// « --silencieux --retirer » retire. « --ubuntu » en plus : pareil, pour Ubuntu au lieu du Dock.
+        /// Renvoie 0 si tout va bien, 3 s'il faut redémarrer puis recommencer ; sinon, voir le journal.
         /// </summary>
         [STAThread]
         static int Main(string[] options)
@@ -30,7 +32,7 @@ namespace TaskbarRefont
                     return 2;
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
                 if (options.Contains("--silencieux"))
-                    return Silencieux(options.Contains("--retirer"));
+                    return Silencieux(options.Contains("--ubuntu"), options.Contains("--retirer"));
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new Fenetre());
@@ -38,17 +40,28 @@ namespace TaskbarRefont
             }
         }
 
-        static int Silencieux(bool retirer)
+        static int Silencieux(bool ubuntu, bool retirer)
         {
             string derniere = null;
-            var installation = new Installation((texte, avancement) =>
+            Action<string, int> noter = (texte, avancement) =>
             {
                 if (texte != derniere)
                     Journal.Noter(derniere = texte);
-            }, question => false);
+            };
+            var installation = new Installation(noter, question => false);
             try
             {
-                if (retirer)
+                if (ubuntu && retirer)
+                    new Ubuntu(noter).Retirer();
+                else if (ubuntu)
+                {
+                    if (!new Ubuntu(noter).Installer())
+                    {
+                        Journal.Noter("Redémarrage nécessaire.");
+                        return 3;
+                    }
+                }
+                else if (retirer)
                     installation.Retirer();
                 else if (!installation.Installer())
                     throw new Echec("Le mod est installé, mais la barre n'a pas encore changé.");
@@ -72,7 +85,8 @@ namespace TaskbarRefont
         static readonly Color Accent = Color.FromArgb(0, 95, 184);
         readonly Label titre = new Label(), texte = new Label();
         readonly ProgressBar avancement = new ProgressBar();
-        readonly Button principal = new Button(), secondaire = new Button();
+        readonly Button principal = new Button(), secondaire = new Button(), troisieme = new Button();
+        readonly Apercu image = new Apercu { Bounds = new Rectangle(0, 0, 560, 231) };
         bool enCours;
 
         public Fenetre()
@@ -89,7 +103,6 @@ namespace TaskbarRefont
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
 
-            var image = new Apercu { Bounds = new Rectangle(0, 0, 560, 231) };
             titre.Font = new Font("Segoe UI Semibold", 15);
             titre.SetBounds(24, 246, 512, 34);
             texte.ForeColor = Color.FromArgb(70, 70, 70);
@@ -97,8 +110,9 @@ namespace TaskbarRefont
             avancement.SetBounds(28, 384, 504, 6);
             avancement.MarqueeAnimationSpeed = 30;
             Bouton(principal, 366, true);
-            Bouton(secondaire, 192, false);
-            Controls.AddRange(new Control[] { image, titre, texte, avancement, principal, secondaire });
+            Bouton(secondaire, 194, false);
+            Bouton(troisieme, 28, false);
+            Controls.AddRange(new Control[] { image, titre, texte, avancement, principal, secondaire, troisieme });
             AcceptButton = principal;
             FormClosing += (s, e) => e.Cancel = enCours;
             Accueil();
@@ -107,7 +121,7 @@ namespace TaskbarRefont
 
         static void Bouton(Button bouton, int x, bool plein)
         {
-            bouton.SetBounds(x, 372, 166, 40);
+            bouton.SetBounds(x, 372, plein ? 166 : 160, 40);
             bouton.FlatStyle = FlatStyle.Flat;
             bouton.FlatAppearance.BorderColor = plein ? Accent : Color.FromArgb(200, 200, 200);
             bouton.BackColor = plein ? Accent : Color.White;
@@ -116,68 +130,125 @@ namespace TaskbarRefont
 
         void Accueil()
         {
+            image.Montrer("apercu.jpg");
+            var ubuntu = new Choix("Ubuntu avec niri…", AccueilUbuntu);
             if (Installation.DejaFaite())
                 Afficher("Le Dock est installé", "Tu peux remettre les réglages d'origine du Dock, ou retrouver ta barre " +
-                         "des tâches d'avant.", "Réinstaller", Installer, "Retirer", Retirer);
+                         "des tâches d'avant.", new Choix("Réinstaller", Installer), new Choix("Retirer", Retirer), ubuntu);
             else
-                Afficher("Ta barre des tâches, façon Dock", Presentation, "Installer", Installer, null, null);
+                Afficher("Ta barre des tâches, façon Dock", Presentation, new Choix("Installer", Installer), null, ubuntu);
         }
 
-        EventHandler clicPrincipal, clicSecondaire;
+        void AccueilUbuntu()
+        {
+            image.Montrer("ubuntu.jpg");
+            if (Ubuntu.Installe())
+                Afficher("Ubuntu avec niri est installé", "Ouvre-le ici, ou avec « Ubuntu niri » dans le menu Démarrer. " +
+                         "« Mettre à jour » garde tes fichiers.", new Choix("Ouvrir", () => { Ubuntu.Ouvrir(); Close(); }),
+                         new Choix("Mettre à jour", InstallerUbuntu), new Choix("Retirer", RetirerUbuntu));
+            else
+                Afficher("Ubuntu avec niri, dans Windows", "Un vrai Ubuntu 26.04 en plein écran, avec le bureau niri et le même " +
+                         "Dock en verre. Il s'installe à côté de Windows, sans toucher à tes fichiers. Compte environ 700 Mo à " +
+                         "télécharger et 6 Go de place.", new Choix("Installer", InstallerUbuntu), null, new Choix("Retour", Accueil));
+        }
 
-        void Afficher(string nouveauTitre, string nouveauTexte, string bouton, Action action,
-                      string autreBouton, Action autreAction)
+        class Choix
+        {
+            public readonly string Texte;
+            public readonly Action Action;
+
+            public Choix(string texte, Action action)
+            {
+                Texte = texte;
+                Action = action;
+            }
+        }
+
+        readonly Dictionary<Button, EventHandler> clics = new Dictionary<Button, EventHandler>();
+
+        void Afficher(string nouveauTitre, string nouveauTexte, Choix choix, Choix autre = null, Choix dernier = null)
         {
             titre.Text = nouveauTitre;
             texte.Text = nouveauTexte;
             avancement.Visible = false;
-            principal.Click -= clicPrincipal;
-            secondaire.Click -= clicSecondaire;
-            principal.Text = bouton;
-            principal.Click += clicPrincipal = (s, e) => action();
-            principal.Visible = true;
-            secondaire.Visible = autreBouton != null;
-            if (autreBouton != null)
-            {
-                secondaire.Text = autreBouton;
-                secondaire.Click += clicSecondaire = (s, e) => autreAction();
-            }
+            Relier(principal, choix);
+            Relier(secondaire, autre);
+            Relier(troisieme, dernier);
             principal.Focus();
+        }
+
+        void Relier(Button bouton, Choix choix)
+        {
+            EventHandler ancien;
+            if (clics.TryGetValue(bouton, out ancien))
+                bouton.Click -= ancien;
+            bouton.Visible = choix != null;
+            if (choix == null)
+                return;
+            bouton.Text = choix.Texte;
+            bouton.Click += clics[bouton] = (s, e) => choix.Action();
+        }
+
+        Choix Fermer { get { return new Choix("Fermer", Close); } }
+
+        bool Confirmer(string question)
+        {
+            return (bool)Invoke((Func<bool>)(() => MessageBox.Show(this, question, Text, MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes));
         }
 
         void Installer()
         {
-            Lancer("Installation en cours", i => i.Installer(), fini =>
+            Lancer("Installation en cours", etape => new Installation(etape, Confirmer).Installer(), fini =>
             {
                 if (fini)
                     Afficher("C'est prêt", "Ta barre des tâches est transformée. Pour retrouver celle d'avant, relance ce " +
-                             "programme et choisis « Retirer ».", "Fermer", Close, null, null);
+                             "programme et choisis « Retirer ».", Fermer);
                 else
                     Afficher("Presque prêt", "Tout est installé, mais la barre n'a pas encore changé. Redémarre le PC " +
-                             "pour finir.", "Fermer", Close, null, null);
+                             "pour finir.", Fermer);
             });
         }
 
         void Retirer()
         {
-            Lancer("Retrait en cours", i => { i.Retirer(); return true; }, fini =>
-                Afficher("C'est retiré", "Ta barre des tâches d'origine est revenue.", "Fermer", Close, null, null));
+            Lancer("Retrait en cours", etape => { new Installation(etape, Confirmer).Retirer(); return true; }, fini =>
+                Afficher("C'est retiré", "Ta barre des tâches d'origine est revenue.", Fermer));
         }
 
-        async void Lancer(string nouveauTitre, Func<Installation, bool> travail, Action<bool> ensuite)
+        void InstallerUbuntu()
+        {
+            Lancer("Installation d'Ubuntu", etape => new Ubuntu(etape).Installer(), fini =>
+            {
+                if (fini)
+                    Afficher("Ubuntu est prêt", "Ouvre-le ici, ou plus tard avec « Ubuntu niri » sur le bureau ou dans le menu " +
+                             "Démarrer. La touche Alt remplace la touche Windows dans niri : Alt + O montre toutes les fenêtres.",
+                             new Choix("Ouvrir", () => { Ubuntu.Ouvrir(); Close(); }), Fermer);
+                else
+                    Afficher("Redémarre ton PC", "Windows vient d'activer ce qu'il faut pour Linux. Redémarre le PC, relance ce " +
+                             "programme et choisis encore « Ubuntu avec niri… » pour finir.", Fermer);
+            });
+        }
+
+        void RetirerUbuntu()
+        {
+            if (Confirmer("Tout ce que tu as enregistré dans cet Ubuntu sera effacé pour de bon.\n\nTes fichiers Windows ne " +
+                          "sont pas touchés.\n\nSupprimer Ubuntu ?"))
+                Lancer("Retrait en cours", etape => { new Ubuntu(etape).Retirer(); return true; }, fini =>
+                    Afficher("C'est retiré", "Ubuntu et ses raccourcis sont supprimés.", Fermer));
+        }
+
+        async void Lancer(string nouveauTitre, Func<Action<string, int>, bool> travail, Action<bool> ensuite)
         {
             enCours = true;
             titre.Text = nouveauTitre;
             texte.Text = "";
-            principal.Visible = secondaire.Visible = false;
+            principal.Visible = secondaire.Visible = troisieme.Visible = false;
             avancement.Visible = true;
-            var installation = new Installation(
-                (etape, pourcent) => Invoke((Action)(() => Avancer(etape, pourcent))),
-                question => (bool)Invoke((Func<bool>)(() => MessageBox.Show(this, question, Text,
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)));
             try
             {
-                bool resultat = await Task.Run(() => travail(installation));
+                bool resultat = await Task.Run(() => travail(
+                    (etape, pourcent) => Invoke((Action)(() => Avancer(etape, pourcent)))));
                 enCours = false;
                 ensuite(resultat);
             }
@@ -186,8 +257,7 @@ namespace TaskbarRefont
                 enCours = false;
                 Journal.Noter(e.ToString());
                 Afficher("Ça n'a pas marché", e is Echec ? e.Message
-                         : "Une erreur inattendue s'est produite. Les détails sont dans " + Journal.Chemin + ".",
-                         "Fermer", Close, null, null);
+                         : "Une erreur inattendue s'est produite. Les détails sont dans " + Journal.Chemin + ".", Fermer);
             }
         }
 
@@ -204,12 +274,17 @@ namespace TaskbarRefont
     /// <summary>L'image du Dock en haut de la fenêtre.</summary>
     class Apercu : Control
     {
-        readonly Image image = Image.FromStream(
-            Assembly.GetExecutingAssembly().GetManifestResourceStream("apercu.jpg"));
+        Image image;
 
         public Apercu()
         {
             DoubleBuffered = true;
+        }
+
+        public void Montrer(string nom)
+        {
+            image = Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream(nom));
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)

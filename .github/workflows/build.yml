@@ -38,16 +38,56 @@ jobs:
             apercu.jpg
             reglages-windhawk.json
 
+  bureau-niri:
+    # Le bureau d'Ubuntu : niri, Quickshell et xwayland-satellite, compilés sur la version d'Ubuntu qui s'en servira.
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    timeout-minutes: 45
+    env:
+      TRAVAIL: /var/tmp/bureau-niri
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Installer les outils
+        run: bash ubuntu/paquet.sh sortie outils
+
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          key: bureau-niri-${{ hashFiles('ubuntu/paquet.sh', 'ubuntu/niri/plein-ecran.patch') }}
+          path: |
+            /var/tmp/bureau-niri/niri/target/release/niri
+            /var/tmp/bureau-niri/xwayland-satellite/target/release/xwayland-satellite
+            /var/tmp/bureau-niri/quickshell/build/src/quickshell
+
+      - name: Compiler
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash ubuntu/paquet.sh sortie chercher compiler_quickshell compiler_satellite compiler_niri
+
+      - name: Fabriquer le paquet
+        run: bash ubuntu/paquet.sh sortie emballer
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bureau-niri
+          if-no-files-found: error
+          path: sortie/bureau-niri.deb
+
   installateur:
+    needs: bureau-niri
     # Server 2025 a la même barre des tâches que Windows 11 24H2 (build 26100).
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        scenario: [en-un-clic, cas-particuliers]
+        scenario: [en-un-clic, cas-particuliers, ubuntu]
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: bureau-niri
 
       - name: Fabriquer l'installateur
         shell: pwsh
@@ -57,6 +97,8 @@ jobs:
             /optimize+ /warnaserror+ /codepage:65001 /out:Installer-Taskbar-refont.exe `
             /win32icon:installateur\icone.ico /win32manifest:installateur\app.manifest `
             /resource:reglages-windhawk.json,reglages.json /resource:apercu.jpg,apercu.jpg `
+            /resource:installateur\ubuntu.jpg,ubuntu.jpg /resource:installateur\icone.ico,icone.ico `
+            /resource:ubuntu\installer.sh,installer.sh /resource:bureau-niri.deb,bureau-niri.deb `
             /r:System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll,System.ServiceProcess.dll `
             installateur\*.cs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

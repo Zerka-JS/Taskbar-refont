@@ -27,36 +27,61 @@ namespace TaskbarRefont
 
         public byte[] Telecharger(Action<string, int> etape)
         {
+            var contenu = new MemoryStream();
+            Telecharger(contenu, etape);
+            return contenu.ToArray();
+        }
+
+        public void Telecharger(Stream contenu, Action<string, int> etape)
+        {
             string titre = "Téléchargement de " + Nom + "…";
             etape(titre, 0);
-            var contenu = new MemoryStream();
-            try
+            for (int essai = 1; ; essai++)
             {
-                var demande = (HttpWebRequest)WebRequest.Create(Url);
-                demande.UserAgent = "Installer/1.0";
-                demande.Timeout = demande.ReadWriteTimeout = 30000;
-                using (var reponse = demande.GetResponse())
-                using (var flux = reponse.GetResponseStream())
+                try
                 {
-                    var bloc = new byte[81920];
-                    for (int lu; (lu = flux.Read(bloc, 0, bloc.Length)) > 0;)
-                    {
-                        contenu.Write(bloc, 0, lu);
-                        if (reponse.ContentLength > 0)
-                            etape(titre, (int)(100 * contenu.Length / reponse.ContentLength));
-                    }
+                    Recevoir(contenu, pourcent => etape(titre, pourcent));
+                    break;
                 }
-            }
-            catch (Exception e)
-            {
-                if (!(e is WebException) && !(e is IOException))
-                    throw;
-                Journal.Noter(e.ToString());
-                throw new Echec("Impossible de télécharger " + Nom + ". Vérifie ta connexion à Internet, puis réessaie.");
+                catch (Exception e)
+                {
+                    if (!(e is WebException) && !(e is IOException))
+                        throw;
+                    Journal.Noter(e.ToString());
+                    if (essai == 4)
+                        throw new Echec("Impossible de télécharger " + Nom + ". Vérifie ta connexion à Internet, puis réessaie.");
+                    Thread.Sleep(2000 * essai);
+                }
             }
             if (!Verifier(contenu))
                 throw new Echec("Le fichier reçu pour " + Nom + " n'est pas celui attendu. Rien n'a été installé.");
-            return contenu.ToArray();
+        }
+
+        /// <summary>Reçoit le fichier, en reprenant là où une coupure l'a arrêté.</summary>
+        void Recevoir(Stream contenu, Action<int> avancement)
+        {
+            var demande = (HttpWebRequest)WebRequest.Create(Url);
+            demande.UserAgent = "Installer/1.0";
+            demande.Timeout = demande.ReadWriteTimeout = 30000;
+            if (contenu.Length > 0)
+                demande.AddRange(contenu.Length);
+            using (var reponse = (HttpWebResponse)demande.GetResponse())
+            using (var flux = reponse.GetResponseStream())
+            {
+                if (reponse.StatusCode != HttpStatusCode.PartialContent)
+                    contenu.SetLength(0);
+                contenu.Position = contenu.Length;
+                long total = reponse.ContentLength < 0 ? -1 : contenu.Length + reponse.ContentLength;
+                var bloc = new byte[81920];
+                for (int lu; (lu = flux.Read(bloc, 0, bloc.Length)) > 0;)
+                {
+                    contenu.Write(bloc, 0, lu);
+                    if (total > 0)
+                        avancement((int)(100 * contenu.Length / total));
+                }
+                if (contenu.Length < total)
+                    throw new IOException("Coupé à " + contenu.Length + " octets sur " + total + ".");
+            }
         }
 
         public bool Verifier(Stream contenu)
@@ -208,18 +233,26 @@ namespace TaskbarRefont
 
         void VerifierWindows()
         {
-            ushort processus, machine;
-            if (!IsWow64Process2(Process.GetCurrentProcess().Handle, out processus, out machine) || machine != 0x8664)
-                throw new Echec("Ce PC a un processeur ARM. L'installateur ne prend en charge que les PC Intel et AMD.");
-
-            int build;
-            using (var k = Windhawk.Machine().OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
-                build = int.Parse((string)k.GetValue("CurrentBuildNumber"));
+            VerifierProcesseur();
+            int build = VersionWindows();
             if (build < 26100)
                 throw new Echec("Il faut Windows 11 24H2 ou 25H2. Mets Windows à jour, puis réessaie.");
             if (build > 26200 && !confirmer("Ta version de Windows (build " + build + ") est plus récente que celles " +
                     "prévues par le mod, 24H2 et 25H2. La barre peut mal s'afficher.\n\nInstaller quand même ?"))
                 throw new Echec("Installation annulée. Rien n'a été modifié.");
+        }
+
+        public static void VerifierProcesseur()
+        {
+            ushort processus, machine;
+            if (!IsWow64Process2(Process.GetCurrentProcess().Handle, out processus, out machine) || machine != 0x8664)
+                throw new Echec("Ce PC a un processeur ARM. L'installateur ne prend en charge que les PC Intel et AMD.");
+        }
+
+        public static int VersionWindows()
+        {
+            using (var k = Windhawk.Machine().OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
+                return int.Parse((string)k.GetValue("CurrentBuildNumber"));
         }
 
         static void VerifierProgrammes()
@@ -314,6 +347,12 @@ namespace TaskbarRefont
         /// </summary>
         static RegistryKey Utilisateur()
         {
+            return RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64).OpenSubKey(CompteEcran(), true);
+        }
+
+        /// <summary>Le compte (SID) de la personne devant l'écran.</summary>
+        public static string CompteEcran()
+        {
             string sid = null;
             uint pid;
             IntPtr processus, jeton;
@@ -328,8 +367,7 @@ namespace TaskbarRefont
                 }
                 CloseHandle(processus);
             }
-            return RegistryKey.OpenBaseKey(RegistryHive.Users, RegistryView.Registry64)
-                .OpenSubKey(sid ?? WindowsIdentity.GetCurrent().User.Value, true);
+            return sid ?? WindowsIdentity.GetCurrent().User.Value;
         }
 
         static Dictionary<string, object> LireBarre()
