@@ -191,7 +191,8 @@ namespace TaskbarRefont
                     if (!Attendre(windhawk, false, 60))
                         throw new Echec("Le mod ne s'arrête pas. Redémarre le PC, puis relance ce programme.");
                     windhawk.EffacerMod();
-                    RemettreMasquage((bool)avant["masquage"]);
+                    if (!RemettreMasquage((bool)avant["masquage"]))
+                        throw new Echec("Le mod est retiré, mais Windows n'affiche pas encore sa barre. Redémarre le PC, puis relance ce programme.");
                 }
             }
             ReglerBarre((Dictionary<string, object>)avant["barre"]);
@@ -363,13 +364,15 @@ namespace TaskbarRefont
         /// Le mod se sert du masquage automatique de Windows et le remet en partant, sauf si la barre
         /// n'existe pas encore, juste après l'ouverture de la session : elle resterait alors masquée.
         /// </summary>
-        static void RemettreMasquage(bool voulu)
+        static bool RemettreMasquage(bool voulu)
         {
             var barre = new BarreAppli { Taille = Marshal.SizeOf(typeof(BarreAppli)), Etat = new IntPtr(voulu ? 1 : 0) };
             var delai = Stopwatch.StartNew();
             var stable = Stopwatch.StartNew();
-            while (stable.ElapsedMilliseconds < 2000 && delai.ElapsedMilliseconds < 30000)
+            while (stable.ElapsedMilliseconds < 2000)
             {
+                if (delai.ElapsedMilliseconds > 30000)
+                    return false;
                 if (FindWindow("Shell_TrayWnd", null) == IntPtr.Zero)
                     stable.Restart();
                 else if (MasquageAuto() != voulu)
@@ -380,6 +383,7 @@ namespace TaskbarRefont
                 }
                 Thread.Sleep(200);
             }
+            return true;
         }
 
         // --- L'état du PC avant l'installation, pour pouvoir y revenir ---

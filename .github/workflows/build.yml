@@ -41,7 +41,11 @@ jobs:
   installateur:
     # Server 2025 a la même barre des tâches que Windows 11 24H2 (build 26100).
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [en-un-clic, cas-particuliers]
     steps:
       - uses: actions/checkout@v7
 
@@ -60,9 +64,10 @@ jobs:
 
       - name: Essayer l'installateur
         shell: powershell
-        run: .\outils\essai.ps1 -Exe Installer-Taskbar-refont.exe -Captures captures -CapturesDansLeJournal:$${{ inputs.captures_dans_le_journal || false }}
+        run: .\outils\essai.ps1 -Exe Installer-Taskbar-refont.exe -Captures captures -Scenario ${{ matrix.scenario }} -CapturesDansLeJournal:$${{ inputs.captures_dans_le_journal || false }}
 
       - uses: actions/upload-artifact@v7
+        if: matrix.scenario == 'en-un-clic'
         with:
           name: Installer-Taskbar-refont
           if-no-files-found: error
@@ -71,5 +76,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: captures
+          name: captures-${{ matrix.scenario }}
           path: captures

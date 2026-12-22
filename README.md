@@ -75,7 +75,7 @@ Si ces limites te gênent, mets **Edge Style** sur **Off** : tu gardes la même 
 À chaque envoi sur `main`, le workflow [Build](https://github.com/Zerka-JS/Taskbar-refont/actions/workflows/build.yml) :
 
 - vérifie que les réglages sont complets et compatibles avec la dernière version du mod, puis fabrique le paquet `taskbar-refont` (réglages, aperçu et guide) ;
-- fabrique l'installateur et l'essaie sur Windows : il l'installe, contrôle la barre, redémarre l'Explorateur, puis retire tout. Les captures d'écran sont dans `captures`.
+- fabrique l'installateur et l'essaie sur Windows : il l'installe, contrôle la barre, redémarre l'Explorateur, puis retire tout. Les captures d'écran sont dans `captures-en-un-clic`.
 
 Le bouton **Run workflow** le relance à la main. Pour passer à une version plus récente de Windhawk ou du mod, change ensemble la version et l'empreinte dans `installateur/Installation.cs`.
 

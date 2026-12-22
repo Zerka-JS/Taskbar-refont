@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)] [string] $Exe,
     [Parameter(Mandatory)] [string] $Captures,
+    [Parameter(Mandatory)] [ValidateSet('en-un-clic', 'cas-particuliers')] [string] $Scenario,
     [switch] $CapturesDansLeJournal
 )
 $ErrorActionPreference = 'Stop'
@@ -131,6 +132,14 @@ function VerifierInstallation {
     Verifier 'la barre est centrée, sans Recherche ni Vue des tâches' ((BarreWindows) -eq '1|0|0')
 }
 
+function Terminer {
+    Write-Host '== Journal'
+    Get-Content $journal -Encoding UTF8 | ForEach-Object { Write-Host "  $_" }
+    if ($script:echecs) { Write-Host "::error::$($script:echecs) contrôle(s) en échec"; exit 1 }
+    Write-Host 'Tout est bon.'
+    exit 0
+}
+
 Write-Host '== Machine'
 Write-Host (Get-CimInstance Win32_OperatingSystem | ForEach-Object { "$($_.Caption) $($_.Version)" })
 if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
@@ -139,6 +148,28 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
     Start-Sleep 10
 }
 Get-Process explorer | ForEach-Object { Write-Host "Explorateur : processus $($_.Id), session $($_.SessionId) (ici : $((Get-Process -Id $PID).SessionId))" }
+if ($Scenario -eq 'cas-particuliers') {
+    Write-Host '== Retrait pendant que l''Explorateur redémarre'
+    # Le mod n'a alors pas l'occasion de couper le masquage automatique qu'il utilise.
+    Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
+    Stop-Process -Name explorer -Force
+    Verifier 'il réussit' ((Lancer '--silencieux --retirer') -eq 0)
+    Verifier 'la barre d''origine est visible' (BarreVisible)
+    Capturer '1-retire-pendant' 240
+
+    Write-Host '== Chez quelqu''un qui avait déjà Windhawk et le mod'
+    Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
+    Remove-Item $cleAvant -Recurse
+    Set-ItemProperty "$cleMod\Settings" 'dockSize.size' 48 -Type DWord
+    Set-ItemProperty "$cleMod\Settings" 'perso' 'à garder'
+    Verifier 'l''installation réussit' ((Lancer '--silencieux') -eq 0)
+    VerifierInstallation
+    Verifier 'le retrait réussit' ((Lancer '--silencieux --retirer') -eq 0)
+    Verifier 'ses réglages sont revenus' ((Reglage "$cleMod\Settings" 'dockSize.size') -eq 48 -and (Reglage "$cleMod\Settings" 'perso') -ceq 'à garder')
+    Verifier 'son mod est toujours actif' ((Reglage $cleMod Disabled) -eq 0 -and (DllDansLExplorateur).Count -ge 1)
+    Terminer
+}
+
 Set-ItemProperty $avancee TaskbarAl 0 -Type DWord   # une barre à gauche, pour vérifier qu'elle y revient
 Remove-ItemProperty $avancee ShowTaskViewButton -ErrorAction SilentlyContinue
 $barreAvant = BarreWindows
@@ -176,6 +207,8 @@ VerifierInstallation
 
 Write-Host '== Rendu'
 Start-Sleep 8   # les tuiles des icônes arrivent quelques secondes après le mod
+$themeAvant = [int](Reglage $themes SystemUsesLightTheme)
+Theme 0
 FigerLeVerre
 Capturer '4-dock' 240
 $ecran = [Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -184,9 +217,8 @@ Start-Sleep 2
 Capturer '5-survol' 240
 Verifier 'les icônes réagissent au survol' ((PixelsDifferents '4-dock' '5-survol') -gt 50)
 Souris 10 10
-$themeAvant = [int](Reglage $themes SystemUsesLightTheme)
-Theme 0
-Capturer '6-theme-sombre' 240
+Theme 1
+Capturer '6-theme-clair' 240
 Theme $themeAvant
 
 Write-Host '== Nouvelle session'
@@ -212,26 +244,4 @@ Start-Sleep 2
 Verifier 'la barre d''origine est visible' (BarreVisible)
 Capturer '8-retire' 240
 
-Write-Host '== Retrait juste après l''ouverture de la session'
-Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
-RedemarrerLExplorateur
-Verifier 'il réussit' ((Lancer '--silencieux --retirer') -eq 0)
-Start-Sleep 5
-Verifier 'la barre d''origine est visible' (BarreVisible)
-Capturer '9-retire-tot' 240
-
-Write-Host '== Chez quelqu''un qui avait déjà Windhawk et le mod'
-Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
-Remove-Item $cleAvant -Recurse
-Set-ItemProperty "$cleMod\Settings" 'dockSize.size' 48 -Type DWord
-Set-ItemProperty "$cleMod\Settings" 'perso' 'à garder'
-Verifier 'l''installation réussit' ((Lancer '--silencieux') -eq 0)
-VerifierInstallation
-Verifier 'le retrait réussit' ((Lancer '--silencieux --retirer') -eq 0)
-Verifier 'ses réglages sont revenus' ((Reglage "$cleMod\Settings" 'dockSize.size') -eq 48 -and (Reglage "$cleMod\Settings" 'perso') -ceq 'à garder')
-Verifier 'son mod est toujours actif' ((Reglage $cleMod Disabled) -eq 0 -and (DllDansLExplorateur).Count -ge 1)
-
-Write-Host '== Journal'
-Get-Content $journal -Encoding UTF8 | ForEach-Object { Write-Host "  $_" }
-if ($script:echecs) { Write-Host "::error::$($script:echecs) contrôle(s) en échec"; exit 1 }
-Write-Host 'Tout est bon.'
+Terminer
