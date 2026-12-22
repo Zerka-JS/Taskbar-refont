@@ -17,7 +17,13 @@ attendre() {   # secondes, commande… : vrai dès que la commande réussit
 capturer() { niri msg action screenshot-screen --path "$HOME/$1.png"; sleep 2; cp "$HOME/$1.png" "$captures/"; }
 fenetre() { niri msg windows | grep -q "App ID: \"$1\""; }
 couche() { niri msg layers | grep -q "\"$1\""; }
-prise() { NIRI_SOCKET=$(ls "$XDG_RUNTIME_DIR"/niri*.sock | head -n 1); export NIRI_SOCKET; [ -S "$NIRI_SOCKET" ]; }
+prise() {   # la prise porte le nom de l'écran de niri : niri.wayland-1.507.sock
+    NIRI_SOCKET=$(ls "$XDG_RUNTIME_DIR"/niri*.sock | head -n 1)
+    WAYLAND_DISPLAY=$(basename "$NIRI_SOCKET" | cut -d. -f2)
+    export NIRI_SOCKET WAYLAND_DISPLAY
+    [ -S "$NIRI_SOCKET" ]
+}
+menu() { quickshell ipc -p /usr/share/taskbar-refont/dock call menu ouvrir "$1"; }
 
 verifier 'niri est ouvert' attendre 60 prise
 verifier 'le Dock est affiché' attendre 30 couche dock
@@ -33,7 +39,7 @@ capturer niri-1-bureau
 # essai.ps1 tape alors ces touches côté Windows, comme une personne.
 echo 'TOUCHES Alt+Espace'
 verifier 'Alt+Espace, tapé dans Windows, ouvre le menu Démarrer' attendre 8 couche menus
-quickshell ipc -p /usr/share/taskbar-refont/dock call menu ouvrir ''
+menu ''
 
 niri msg action spawn -- nautilus --new-window
 niri msg action spawn -- foot
@@ -41,9 +47,12 @@ verifier 'les fichiers s'\''ouvrent dans le bureau' attendre 30 fenetre org.gnom
 verifier 'le terminal s'\''ouvre dans le bureau' attendre 15 fenetre foot
 sleep 2
 capturer niri-2-fenetres
-quickshell ipc -p /usr/share/taskbar-refont/dock call menu ouvrir demarrer; sleep 1.5
+menu demarrer
+verifier 'le menu Démarrer s'\''ouvre' attendre 8 couche menus
+sleep 1
 capturer niri-3-demarrer
-quickshell ipc -p /usr/share/taskbar-refont/dock call menu ouvrir demarrer
+echo 'MONTRER'; sleep 4   # essai.ps1 photographie l'écran de Windows, avec le bureau ouvert
+menu ''
 niri msg action spawn -- epiphany https://ubuntu.com
 verifier 'le navigateur s'\''ouvre dans le bureau' attendre 40 fenetre org.gnome.Epiphany
 sleep 6
