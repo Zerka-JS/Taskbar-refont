@@ -95,6 +95,33 @@ function ReglagesDifferents {
     @($attendus.PSObject.Properties | Where-Object { $cle.GetValue($_.Name) -cne $_.Value } | ForEach-Object Name)
 }
 
+function BarreVisible {
+    # Masquée, elle ne réserve plus sa place en bas de l'écran.
+    [Windows.Forms.SystemInformation]::WorkingArea.Bottom -le [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height - 40
+}
+
+function FigerLeVerre {
+    # Win+Ctrl+Maj+G : sinon, la barre est absente des captures.
+    foreach ($options in 0, 2) {
+        $touches = 0x5B, 0x11, 0x10, 0x47
+        if ($options) { [array]::Reverse($touches) }
+        foreach ($t in $touches) { [Essai.Entrees]::keybd_event($t, 0, $options, [IntPtr]::Zero) }
+    }
+    Start-Sleep 2
+}
+
+function RedemarrerLExplorateur {
+    # Comme à l'ouverture d'une session. Rend la main dès que le mod y est chargé.
+    $anciens = (Get-Process explorer).Id
+    Stop-Process -Name explorer -Force
+    for ($i = 0; $i -lt 60; $i++) {
+        Start-Sleep 1
+        if (@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object Id -notin $anciens) -and (DllDansLExplorateur)) { break }
+        if ($i -eq 15 -and -not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
+    }
+    Verifier 'le mod se recharge avec l''Explorateur' ((DllDansLExplorateur).Count -ge 1)
+}
+
 function VerifierInstallation {
     $differents = ReglagesDifferents
     Verifier "les $(@($attendus.PSObject.Properties).Count) réglages sont en place $differents" ($differents.Count -eq 0)
@@ -149,12 +176,7 @@ VerifierInstallation
 
 Write-Host '== Rendu'
 Start-Sleep 8   # les tuiles des icônes arrivent quelques secondes après le mod
-foreach ($options in 0, 2) {   # Win+Ctrl+Maj+G fige le verre, sinon la barre est absente des captures
-    $touches = 0x5B, 0x11, 0x10, 0x47
-    if ($options) { [array]::Reverse($touches) }
-    foreach ($t in $touches) { [Essai.Entrees]::keybd_event($t, 0, $options, [IntPtr]::Zero) }
-}
-Start-Sleep 2
+FigerLeVerre
 Capturer '4-dock' 240
 $ecran = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 foreach ($x in -60, -40, -20, 0) { Souris ($ecran.Width / 2 + $x) ($ecran.Height - 40); Start-Sleep -Milliseconds 100 }
@@ -167,15 +189,12 @@ Theme 0
 Capturer '6-theme-sombre' 240
 Theme $themeAvant
 
-Write-Host '== Nouvelle session'   # comme après un redémarrage : l'Explorateur repart de zéro
-$anciens = (Get-Process explorer).Id
-Stop-Process -Name explorer -Force
-for ($i = 0; $i -lt 60; $i++) {
-    Start-Sleep 1
-    if (@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object Id -notin $anciens) -and (DllDansLExplorateur)) { break }
-    if ($i -eq 15 -and -not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer }
-}
-Verifier 'le mod se recharge avec l''Explorateur' ((DllDansLExplorateur).Count -ge 1)
+Write-Host '== Nouvelle session'
+RedemarrerLExplorateur
+Start-Sleep 10
+FigerLeVerre
+Capturer '7-nouvelle-session' 240
+Verifier 'la barre garde sa place à l''écran' (BarreVisible)
 
 Write-Host '== Réinstallation par-dessus'
 $avant = Reglage $cleAvant Avant
@@ -189,8 +208,17 @@ Verifier 'la barre a ses réglages d''avant' ((BarreWindows) -eq $barreAvant)
 Verifier 'le mod a quitté l''Explorateur' ((DllDansLExplorateur).Count -eq 0)
 Verifier 'Windhawk est désinstallé' (-not (Get-Service Windhawk -ErrorAction SilentlyContinue))
 Verifier 'il ne reste pas de réglages' (-not (Test-Path $cleMod) -and -not (Test-Path $cleAvant))
-Start-Sleep 3
-Capturer '7-retire' 240
+Start-Sleep 2
+Verifier 'la barre d''origine est visible' (BarreVisible)
+Capturer '8-retire' 240
+
+Write-Host '== Retrait juste après l''ouverture de la session'
+Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
+RedemarrerLExplorateur
+Verifier 'il réussit' ((Lancer '--silencieux --retirer') -eq 0)
+Start-Sleep 5
+Verifier 'la barre d''origine est visible' (BarreVisible)
+Capturer '9-retire-tot' 240
 
 Write-Host '== Chez quelqu''un qui avait déjà Windhawk et le mod'
 Verifier 'préparation' ((Lancer '--silencieux') -eq 0)

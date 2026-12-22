@@ -191,6 +191,7 @@ namespace TaskbarRefont
                     if (!Attendre(windhawk, false, 60))
                         throw new Echec("Le mod ne s'arrête pas. Redémarre le PC, puis relance ce programme.");
                     windhawk.EffacerMod();
+                    RemettreMasquage((bool)avant["masquage"]);
                 }
             }
             ReglerBarre((Dictionary<string, object>)avant["barre"]);
@@ -292,7 +293,8 @@ namespace TaskbarRefont
             var delai = Stopwatch.StartNew();
             while (delai.Elapsed.TotalSeconds < secondes)
             {
-                if ((windhawk.Etat("mod-status") == "Loaded") == charge)
+                string etat = windhawk.Etat("mod-status");
+                if (charge ? etat == "Loaded" : etat == null || etat == "Unloaded")
                     return true;
                 if (charge)
                     etape((windhawk.Etat("mod-task") ?? "").Contains("symbols")
@@ -351,6 +353,35 @@ namespace TaskbarRefont
                             k.SetValue(Path.GetFileName(v.Key), v.Value, RegistryValueKind.DWord);
         }
 
+        static bool MasquageAuto()
+        {
+            var barre = new BarreAppli { Taille = Marshal.SizeOf(typeof(BarreAppli)) };
+            return (SHAppBarMessage(4 /* ABM_GETSTATE */, ref barre).ToUInt32() & 1) != 0;
+        }
+
+        /// <summary>
+        /// Le mod se sert du masquage automatique de Windows et le remet en partant, sauf si la barre
+        /// n'existe pas encore, juste après l'ouverture de la session : elle resterait alors masquée.
+        /// </summary>
+        static void RemettreMasquage(bool voulu)
+        {
+            var barre = new BarreAppli { Taille = Marshal.SizeOf(typeof(BarreAppli)), Etat = new IntPtr(voulu ? 1 : 0) };
+            var delai = Stopwatch.StartNew();
+            var stable = Stopwatch.StartNew();
+            while (stable.ElapsedMilliseconds < 2000 && delai.ElapsedMilliseconds < 30000)
+            {
+                if (FindWindow("Shell_TrayWnd", null) == IntPtr.Zero)
+                    stable.Restart();
+                else if (MasquageAuto() != voulu)
+                {
+                    Journal.Noter("Masquage automatique remis comme avant.");
+                    SHAppBarMessage(10 /* ABM_SETSTATE */, ref barre);
+                    stable.Restart();
+                }
+                Thread.Sleep(200);
+            }
+        }
+
         // --- L'état du PC avant l'installation, pour pouvoir y revenir ---
 
         static void NoterAvant(Windhawk windhawk)
@@ -361,7 +392,8 @@ namespace TaskbarRefont
                 { "windhawk", windhawk != null },
                 { "mod", reglages == null ? null : new Dictionary<string, object>
                     { { "actif", windhawk.ModActif() }, { "reglages", reglages } } },
-                { "barre", LireBarre() }
+                { "barre", LireBarre() },
+                { "masquage", MasquageAuto() }
             };
             using (var k = Windhawk.Machine().CreateSubKey(CleAvant))
                 k.SetValue("Avant", new JavaScriptSerializer().Serialize(avant));
@@ -376,6 +408,20 @@ namespace TaskbarRefont
             }
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct BarreAppli   // APPBARDATA
+        {
+            public int Taille;
+            public IntPtr Fenetre;
+            public uint Message, Bord;
+            public int Gauche, Haut, Droite, Bas;
+            public IntPtr Etat;
+        }
+
+        [DllImport("shell32.dll")]
+        static extern UIntPtr SHAppBarMessage(uint message, ref BarreAppli barre);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr FindWindow(string classe, string titre);
         [DllImport("kernel32.dll")]
         static extern bool IsWow64Process2(IntPtr processus, out ushort type, out ushort machine);
         [DllImport("user32.dll")]
