@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      captures_dans_le_journal:
+        description: Écrire aussi les captures d'écran dans le journal
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -32,3 +37,39 @@ jobs:
             apercu.html
             apercu.jpg
             reglages-windhawk.json
+
+  installateur:
+    # Server 2025 a la même barre des tâches que Windows 11 24H2 (build 26100).
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fabriquer l'installateur
+        shell: pwsh
+        # Le compilateur C# livré avec Windows : le programme n'a besoin de rien d'autre.
+        run: |
+          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 `
+            /optimize+ /warnaserror+ /codepage:65001 /out:Installer-Taskbar-refont.exe `
+            /win32icon:installateur\icone.ico /win32manifest:installateur\app.manifest `
+            /resource:reglages-windhawk.json,reglages.json /resource:apercu.jpg,apercu.jpg `
+            /r:System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll,System.ServiceProcess.dll `
+            installateur\*.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash Installer-Taskbar-refont.exe | Format-List
+
+      - name: Essayer l'installateur
+        shell: powershell
+        run: .\outils\essai.ps1 -Exe Installer-Taskbar-refont.exe -Captures captures -CapturesDansLeJournal:$${{ inputs.captures_dans_le_journal || false }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Installer-Taskbar-refont
+          if-no-files-found: error
+          path: Installer-Taskbar-refont.exe
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures
+          path: captures
