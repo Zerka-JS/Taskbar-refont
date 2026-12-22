@@ -257,6 +257,9 @@ namespace TaskbarRefont
                     if (!Image.Verifier(verrou))
                         throw new Echec("L'image d'Ubuntu a été modifiée. Rien n'a été installé.");
                     etape("Création d'Ubuntu…", -1);
+                    // Sinon, WSL ouvre sa page de bienvenue par-dessus tout. Il note lui-même ici qu'elle a été vue.
+                    using (var wsl = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss"))
+                        wsl.SetValue("OOBEComplete", 1, RegistryValueKind.DWord);
                     code = Wsl(ligne => erreurs += ligne + "\n", "--import", Nom, Path.Combine(Dossier, "Ubuntu"), image, "--version", "2");
                 }
             }

@@ -14,6 +14,13 @@ Add-Type -Namespace Essai -Name Entrees -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void mouse_event(uint options, int x, int y, uint donnees, IntPtr info);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(
     IntPtr fenetre, uint message, IntPtr w, string l, uint options, uint delai, out IntPtr resultat);
+[DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr fenetre, System.Text.StringBuilder texte, int taille);
+public static string FenetreActive() {
+    var texte = new System.Text.StringBuilder(256);
+    GetWindowText(GetForegroundWindow(), texte, texte.Capacity);
+    return texte.ToString();
+}
 [StructLayout(LayoutKind.Sequential)] struct BarreAppli {
     public int Taille; public IntPtr Fenetre; public uint Message, Bord; public int G, H, D, B; public IntPtr Etat;
 }
@@ -255,8 +262,13 @@ if ($Scenario -eq 'ubuntu') {
     wsl.exe -d Ubuntu-niri --exec bash "$ici/essai-bureau.sh" $la 2>&1 | ForEach-Object {
         Write-Host "$_"
         if ("$_" -like 'MONTRER*') { Capturer '3-bureau-dans-windows' }
-        if ("$_" -like 'TOUCHES Alt+Espace*') {
-            foreach ($options in 0, 2) { foreach ($t in 0x12, 0x20) { [Essai.Entrees]::keybd_event($t, 0, $options, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 } }
+        if ("$_" -match '^TOUCHES (\w+)') {
+            # Alt et une touche, avec leur code matériel : c'est lui que WSLg transmet à Linux.
+            $touche = @{ T = 0x54, 0x14; O = 0x4F, 0x18; Espace = 0x20, 0x39 }[$Matches[1]]
+            Write-Host "  Fenêtre active : $([Essai.Entrees]::FenetreActive())"
+            foreach ($options in 0, 2) {
+                foreach ($t in (0x12, 0x38), $touche) { [Essai.Entrees]::keybd_event($t[0], $t[1], $options, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+            }
         }
     }
     $code = $LASTEXITCODE

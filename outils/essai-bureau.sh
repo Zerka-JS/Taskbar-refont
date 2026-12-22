@@ -17,6 +17,7 @@ attendre() {   # secondes, commande… : vrai dès que la commande réussit
 capturer() { niri msg action screenshot-screen --path "$HOME/$1.png"; sleep 2; cp "$HOME/$1.png" "$captures/"; }
 fenetre() { niri msg windows | grep -q "App ID: \"$1\""; }
 couche() { niri msg layers | grep -q "\"$1\""; }
+vue() { niri msg overview-state | grep -q 'is open'; }
 prise() {   # la prise porte le nom de l'écran de niri : niri.wayland-1.507.sock
     NIRI_SOCKET=$(ls "$XDG_RUNTIME_DIR"/niri*.sock | head -n 1)
     WAYLAND_DISPLAY=$(basename "$NIRI_SOCKET" | cut -d. -f2)
@@ -37,14 +38,17 @@ echo "  Son : $(PULSE_SERVER=unix:/mnt/wslg/PulseServer pactl get-sink-volume @D
 capturer niri-1-bureau
 
 # essai.ps1 tape alors ces touches côté Windows, comme une personne.
-echo 'TOUCHES Alt+Espace'
-verifier 'Alt+Espace, tapé dans Windows, ouvre le menu Démarrer' attendre 8 couche menus
+echo 'TOUCHES T'
+verifier 'Alt+T ouvre un terminal' attendre 15 fenetre foot
+echo 'TOUCHES O'
+verifier 'Alt+O ouvre la vue d'\''ensemble' attendre 8 vue
+niri msg action close-overview
+echo 'TOUCHES Espace'
+verifier 'Alt+Espace ouvre le menu Démarrer' attendre 8 couche menus
 menu ''
 
 niri msg action spawn -- nautilus --new-window
-niri msg action spawn -- foot
 verifier 'les fichiers s'\''ouvrent dans le bureau' attendre 30 fenetre org.gnome.Nautilus
-verifier 'le terminal s'\''ouvre dans le bureau' attendre 15 fenetre foot
 sleep 2
 capturer niri-2-fenetres
 menu demarrer
