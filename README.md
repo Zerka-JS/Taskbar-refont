@@ -68,7 +68,7 @@ Windows garde la touche Windows pour lui : dans niri, c'est **Alt** qui la rempl
 | `Alt+V` | Rendre la fenêtre libre, ou la ranger |
 | `Alt+Q` | Fermer la fenêtre |
 | `Alt+F11` | Mettre Ubuntu dans une fenêtre, ou en plein écran |
-| `Alt+Maj+E` | Fermer Ubuntu |
+| `Alt+Maj+E`, puis `Entrée` | Fermer Ubuntu |
 
 - Pour ajouter un programme, ouvre le terminal : `sudo apt install gimp`, par exemple. Il apparaît ensuite dans le menu Démarrer du Dock.
 - Tes fichiers Windows sont dans la colonne de gauche de l'explorateur de fichiers. Depuis Windows, ceux d'Ubuntu sont dans **Linux > Ubuntu-niri**.
@@ -143,6 +143,13 @@ Si tu modifies `reglages-windhawk.json`, reporte le changement dans `apercu.html
 ## État des vérifications
 
 L'installateur, le Dock et le retour en arrière sont essayés à chaque build sur Windows Server 2025, qui a la même barre des tâches que Windows 11 24H2 (build 26100). L'aperçu a été testé dans Chromium. Rien n'a encore été essayé sur un PC de tous les jours, ni sur Windows 11 25H2.
+
+Ubuntu avec niri est essayé au même endroit : installation, ouverture depuis l'installateur et par le raccourci, touches `Alt+T`, `Alt+O`, `Alt+D`, `Alt+F11` et `Alt+Maj+E`, navigateur, programme X11, mise à jour et retrait. Pas encore essayé :
+
+- un PC où WSL n'est pas déjà activé, donc l'étape du redémarrage ;
+- une vraie carte graphique (l'essai dessine avec le processeur) et plusieurs écrans ;
+- un clavier autre qu'américain : la disposition est lue dans Windows, mais l'AZERTY n'a pas été tapé pour de vrai ;
+- le son entendu dans des haut-parleurs, et le Dock de Windows en même temps que le bureau d'Ubuntu.
 
 ## Licence
 
