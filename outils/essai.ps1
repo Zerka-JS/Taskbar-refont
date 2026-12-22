@@ -224,9 +224,13 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
 }
 Get-Process explorer | ForEach-Object { Write-Host "Explorateur : processus $($_.Id), session $($_.SessionId) (ici : $((Get-Process -Id $PID).SessionId))" }
 if ($Scenario -eq 'retraits') {
-    Write-Host '== Réinstaller puis retirer aussitôt, plusieurs fois'
+    Write-Host '== Installer, rouvrir la session, réinstaller, puis retirer aussitôt, plusieurs fois'
     foreach ($tour in 1..6) {
-        Verifier "tour $tour : préparation" ((Lancer '--silencieux') -eq 0 -and (Lancer '--silencieux') -eq 0)
+        Verifier "tour $tour : installation" ((Lancer '--silencieux') -eq 0)
+        RedemarrerLExplorateur
+        Start-Sleep 10
+        FigerLeVerre
+        Verifier "tour $tour : réinstallation" ((Lancer '--silencieux') -eq 0)
         Verifier "tour $tour : le retrait réussit" ((Lancer '--silencieux --retirer') -eq 0)
         VerifierBarreRevenue "tour $tour : la barre d'origine est visible"
         if (-not (BarreVisible)) {
