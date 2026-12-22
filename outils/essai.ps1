@@ -3,7 +3,7 @@
 param(
     [Parameter(Mandatory)] [string] $Exe,
     [Parameter(Mandatory)] [string] $Captures,
-    [Parameter(Mandatory)] [ValidateSet('en-un-clic', 'cas-particuliers', 'ubuntu')] [string] $Scenario,
+    [Parameter(Mandatory)] [ValidateSet('en-un-clic', 'cas-particuliers', 'retraits', 'ubuntu')] [string] $Scenario,
     [switch] $CapturesDansLeJournal
 )
 $ErrorActionPreference = 'Stop'
@@ -28,6 +28,14 @@ public static string FenetreActive() {
     public int Taille; public IntPtr Fenetre; public uint Message, Bord; public int G, H, D, B; public IntPtr Etat;
 }
 [DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint message, ref BarreAppli barre);
+[StructLayout(LayoutKind.Sequential)] struct Cadre { public int G, H, D, B; }
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string classe, string titre);
+[DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr fenetre, out Cadre cadre);
+public static string EtatBarre() {
+    var barre = new BarreAppli { Taille = Marshal.SizeOf(typeof(BarreAppli)) };
+    Cadre c; GetWindowRect(FindWindow("Shell_TrayWnd", null), out c);
+    return "masquage " + SHAppBarMessage(4 /* ABM_GETSTATE */, ref barre) + ", barre de y=" + c.H + " à " + c.B;
+}
 public static void MasquageAuto(bool actif) {
     var barre = new BarreAppli { Taille = Marshal.SizeOf(typeof(BarreAppli)), Etat = new IntPtr(actif ? 1 : 0) };
     SHAppBarMessage(10 /* ABM_SETSTATE */, ref barre);
@@ -119,6 +127,16 @@ function BarreVisible {
     [Windows.Forms.SystemInformation]::WorkingArea.Bottom -le [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height - 40
 }
 
+function VerifierBarreRevenue([string] $quoi) {
+    # Laisse dix secondes à l'Explorateur, et dit ce qui se passe s'il lui en faut plus de deux.
+    for ($i = 0; $i -lt 20 -and -not (BarreVisible); $i++) { Start-Sleep -Milliseconds 500 }
+    if ($i -gt 4) {
+        Write-Host "  Après $($i / 2) s : $([Essai.Entrees]::EtatBarre()), place libre jusqu'à y=$([Windows.Forms.SystemInformation]::WorkingArea.Bottom)"
+        Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    Explorateur $($_.Id), lancé à $($_.StartTime.ToString('HH:mm:ss'))" }
+    }
+    Verifier $quoi (BarreVisible)
+}
+
 function FigerLeVerre {
     # Win+Ctrl+Maj+G : sinon, la barre est absente des captures.
     foreach ($options in 0, 2) {
@@ -205,6 +223,21 @@ if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
     Start-Sleep 10
 }
 Get-Process explorer | ForEach-Object { Write-Host "Explorateur : processus $($_.Id), session $($_.SessionId) (ici : $((Get-Process -Id $PID).SessionId))" }
+if ($Scenario -eq 'retraits') {
+    Write-Host '== Réinstaller puis retirer aussitôt, plusieurs fois'
+    foreach ($tour in 1..6) {
+        Verifier "tour $tour : préparation" ((Lancer '--silencieux') -eq 0 -and (Lancer '--silencieux') -eq 0)
+        Verifier "tour $tour : le retrait réussit" ((Lancer '--silencieux --retirer') -eq 0)
+        VerifierBarreRevenue "tour $tour : la barre d'origine est visible"
+        if (-not (BarreVisible)) {
+            Capturer "tour-$tour" 240
+            # Un aller-retour du masquage fait recalculer sa place à l'Explorateur.
+            [Essai.Entrees]::MasquageAuto($true); Start-Sleep 1; [Essai.Entrees]::MasquageAuto($false); Start-Sleep 2
+            Write-Host "  Après un aller-retour du masquage : $([Essai.Entrees]::EtatBarre()), visible : $(BarreVisible)"
+        }
+    }
+    Terminer
+}
 if ($Scenario -eq 'cas-particuliers') {
     Write-Host '== Retrait juste après l''ouverture de la session'
     Verifier 'préparation' ((Lancer '--silencieux') -eq 0)
@@ -374,8 +407,7 @@ Verifier 'la barre a ses réglages d''avant' ((BarreWindows) -eq $barreAvant)
 Verifier 'le mod a quitté l''Explorateur' ((DllDansLExplorateur).Count -eq 0)
 Verifier 'Windhawk est désinstallé' (-not (Get-Service Windhawk -ErrorAction SilentlyContinue))
 Verifier 'il ne reste pas de réglages' (-not (Test-Path $cleMod) -and -not (Test-Path $cleAvant))
-Start-Sleep 2
-Verifier 'la barre d''origine est visible' (BarreVisible)
+VerifierBarreRevenue 'la barre d''origine est visible'
 Capturer '8-retire' 240
 
 Terminer

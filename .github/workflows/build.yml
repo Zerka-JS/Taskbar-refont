@@ -85,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [en-un-clic, cas-particuliers, ubuntu]
+        scenario: [en-un-clic, cas-particuliers, retraits, ubuntu]
     steps:
       - uses: actions/checkout@v7
 
