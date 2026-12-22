@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Aperçu barre Liquid Glass</title>
+<meta name="claude:search" content="Aperçu interactif d'une barre des tâches Windows 11 transformée en Dock façon macOS, en verre Liquid Glass, avec le logo Windows, la flèche et les icônes de droite. On survole, on clique, on déplace des fenêtres derrière le verre, on règle la taille et la matière, puis on copie la configuration pour Windhawk. Bureau illustré d'une crique, réglages en dessous.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--
+  La géométrie (tailles, grossissement, courbe « squircle »), la réfraction et le liseré
+  sont portés du mod « MacOS Style Dock » 1.2.7 de Zach Vaughn (GPL-3.0) :
+  https://github.com/ramensoftware/windhawk-mods/blob/main/mods/macos-style-dock.wh.cpp
+  Ce fichier est donc distribué sous la même licence, GPL-3.0.
+-->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1b1e);--ink:light-dark(#10262b,#eef6f5);--doux:light-dark(#4c6268,#a9bfc1);--trait:light-dark(#cfdcdd,#2a4046);--champ:light-dark(#e6f0ef,#17292d);--fort:light-dark(#0b5b66,#7fd0cf);--surfort:light-dark(#ffffff,#07211f);--accent:#f0684a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* ---- Le bureau : un écran virtuel, réduit pour tenir dans la page ---- */
+#ecran{position:relative;overflow:hidden;background:#0b5b66;height:clamp(400px,66vh,760px);user-select:none;-webkit-user-select:none}
+#bureau{position:absolute;left:0;top:0;transform-origin:0 0;color:#fff;font-size:14px;line-height:1.35}
+#fond,#fond svg{position:absolute;inset:0;width:100%;height:100%}
+#fond{background-size:cover;background-position:center}
+#fenetres{position:absolute;inset:0;isolation:isolate}
+#bureau button{border:0;background:none;padding:0;color:inherit}
+
+.fen{position:absolute;display:flex;flex-direction:column;border-radius:10px;background:#fbfbf8;color:#1d2b2e;box-shadow:0 18px 40px #0006,0 0 0 1px #0002;overflow:hidden}
+.fen header{display:flex;align-items:center;gap:8px;height:38px;flex:none;padding-left:12px;background:#e9efee;cursor:grab;touch-action:none}
+.fen header svg{width:18px;height:18px}
+.fen header b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bureau .fen header button{width:44px;height:38px;font-size:15px}
+#bureau .fen header button:hover{background:#0001}#bureau .fen header button:last-child:hover{background:#c42b1c;color:#fff}
+.fen div{padding:14px 18px;overflow:hidden;flex:1;font-size:15px;line-height:1.5}
+.fen p{margin:0 0 10px}.fen i{display:block;height:11px;border-radius:6px;background:#cfdcda;margin:0 0 11px}
+.fen i.t{height:86px;border-radius:8px}
+.fen.max{border-radius:0}
+
+/* ---- Dock et zone de notification ---- */
+#barre{position:absolute;inset:0;pointer-events:none}
+.plaque{position:absolute;pointer-events:auto}
+.verre,.teinte,.lisere{position:absolute;inset:0}
+.lisere{inset:-1px;display:flex}.lisere span{background-size:100% 100%;flex:none}.lisere span:nth-child(2){flex:1;margin:0 -.5px}
+#icones button{position:absolute;pointer-events:auto;transform-origin:50% 100%;touch-action:none}
+#icones svg{display:block;width:100%;height:100%;overflow:visible}
+#icones button:active svg{filter:brightness(.7)}
+.pt{position:absolute;width:4px;height:4px;border-radius:2px;left:0}
+#trait{position:absolute;width:1px;left:0}
+#bulle{position:absolute;left:0;top:0;height:30px;padding:0 11px;border-radius:15px;line-height:29px;white-space:nowrap;visibility:hidden;pointer-events:none}
+#bulle::after{content:"";position:absolute;left:50%;top:29px;margin-left:-8px;border:8px solid transparent;border-top-color:inherit;border-bottom:0}
+#zone{position:absolute;display:flex;align-items:center;height:48px;filter:drop-shadow(0 1px 3px #0009);pointer-events:auto}
+#bureau #zone button{height:40px;border-radius:6px;padding:0 6px;display:flex;align-items:center;gap:9px}
+#bureau #zone button:hover,#bureau #zone button[aria-expanded=true]{background:#fff3}
+#zone svg{width:17px;height:17px;display:block}
+#horloge{text-align:right;font-size:12.5px;line-height:1.3;font-variant-numeric:tabular-nums}
+#horloge span{display:block}
+
+/* ---- Menus ---- */
+.menu{position:absolute;border-radius:14px;padding:18px;background:#1b3036c4;-webkit-backdrop-filter:blur(28px) saturate(1.4);backdrop-filter:blur(28px) saturate(1.4);box-shadow:0 20px 50px #0007,inset 0 0 0 1px #ffffff26;opacity:0;visibility:hidden;transform:scale(.75);transition:opacity .1s,transform .1s,visibility 0s .1s}
+.menu.ouvert{opacity:1;visibility:visible;transform:none;transition:opacity .1s,transform .1s}
+.menu h2{font-size:14px;margin:0 0 12px;font-weight:600}
+#demarrer input{width:100%;height:36px;border-radius:18px;border:1px solid #ffffff33;background:#0003;padding:0 16px;margin-bottom:16px;color:#fff}
+#demarrer input::placeholder{color:#c9d8d9}
+.grille{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#bureau .grille button{padding:10px 2px;border-radius:8px;font-size:13px}#bureau .grille button:hover{background:#ffffff1f}
+.grille svg{display:block;width:40px;height:40px;margin:0 auto 6px;overflow:visible}
+#cache .grille{grid-template-columns:repeat(3,40px)}#cache .grille svg{width:20px;height:20px;margin:0 auto}
+#bureau .bascule{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12.5px;text-align:center}
+#bureau .bascule button{height:44px;border-radius:8px;background:#ffffff1f;margin-bottom:4px;width:100%;display:grid;place-items:center}
+#bureau .bascule button[aria-pressed=true]{background:#7fd0cf;color:#07211f}
+.bascule svg,.curs svg{width:19px;height:19px}
+.curs{display:flex;gap:12px;align-items:center;margin-top:14px}#bureau .curs input{flex:1;accent-color:#7fd0cf;height:28px}
+#mois{display:grid;grid-template-columns:repeat(7,34px);text-align:center;line-height:34px;font-variant-numeric:tabular-nums}
+#mois b{font-weight:600;color:#c9d8d9}#mois .auj{background:var(--accent);color:#2a0d05;border-radius:50%;font-weight:700}
+
+/* ---- Panneau de réglages ---- */
+#panneau{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);max-width:1240px;margin:auto;padding:clamp(22px,3vw,40px) max(5vw,16px) 56px}
+h1{font:700 clamp(30px,3.4vw,42px)/1.08 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+#panneau p{margin:0 0 18px;color:var(--doux);max-width:62ch}
+#champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px 32px}
+fieldset{border:0;margin:0;padding:0}legend,label.n{display:flex;justify-content:space-between;width:100%;padding:0;margin-bottom:6px;font-weight:600}
+label.n output{font-weight:400;color:var(--doux);font-variant-numeric:tabular-nums}
+.seg{display:flex;background:var(--champ);border-radius:10px;padding:4px}
+.seg label{flex:1;position:relative;text-align:center}
+.seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.seg span{display:grid;place-items:center;min-height:40px;padding:0 6px;border-radius:7px;line-height:1.2}
+.seg input:checked+span{background:var(--fort);color:var(--surfort);font-weight:600}
+.seg input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--fort)}
+#suite h2{font-size:22px;line-height:1.2;margin:0 0 12px}
+#suite ol{margin:0 0 18px;padding-left:22px}#suite li{margin-bottom:7px;padding-left:4px}
+#suite a{color:var(--fort);text-underline-offset:3px}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.actions button,.actions .fichier{min-height:48px;padding:0 20px;border-radius:10px;border:1px solid var(--trait);background:none;font-weight:600}
+#copier{background:var(--accent);border-color:var(--accent);color:#2a0d05}
+#copier:hover{background:#ff7c5e}
+#suite p{font-size:15px;margin-top:14px}
+#brut{width:100%;height:130px;margin-top:12px;background:var(--champ);border:1px solid var(--trait);border-radius:10px;padding:10px;font:13px/1.45 Consolas,ui-monospace,monospace}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.fichier{position:relative;display:inline-flex;align-items:center;cursor:pointer}.fichier input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.fichier:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+@media(max-width:860px){#panneau{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.menu,.menu.ouvert{transition:none}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="filtres"></defs></svg>
+
+<section id="ecran" aria-label="Aperçu du bureau">
+  <div id="bureau">
+    <div id="fond"></div>
+    <div id="fenetres"></div>
+    <div id="barre">
+      <div class="plaque" id="plaque"><div class="verre"></div><div class="teinte"></div><div class="lisere"><span></span><span></span><span></span></div></div>
+      <div id="trait"></div><div id="points"></div><div id="icones"></div>
+      <div class="plaque" id="plaqueZone"><div class="verre"></div><div class="teinte"></div><div class="lisere"><span></span><span></span><span></span></div></div>
+      <div id="zone"></div>
+    </div>
+    <div class="menu" id="demarrer" role="dialog" aria-label="Menu Démarrer"><input id="chercher" type="search" placeholder="Rechercher une application" aria-label="Rechercher une application"><h2>Épinglées</h2><div class="grille" id="epingles"></div></div>
+    <div class="menu" id="cache" role="dialog" aria-label="Icônes masquées"><div class="grille"></div></div>
+    <div class="menu" id="rapides" role="dialog" aria-label="Paramètres rapides"></div>
+    <div class="menu" id="agenda" role="dialog" aria-label="Calendrier"><h2></h2><div id="mois"></div></div>
+    <div id="bulle"></div>
+  </div>
+</section>
+
+<main id="panneau">
+  <section>
+    <h1>Ta barre des tâches, façon Dock</h1>
+    <p>Survole la barre, clique sur les icônes, le logo Windows, la flèche ou l'heure, et glisse une fenêtre derrière le verre. Les réglages ci-dessous sont ceux du vrai mod.</p>
+    <div id="champs"></div>
+  </section>
+  <section id="suite">
+    <h2>La mettre sur ton PC</h2>
+    <ol>
+      <li>Installe <a href="https://windhawk.net/">Windhawk</a> (gratuit et open source).</li>
+      <li>Dans Windhawk, ouvre Explorer, cherche «&nbsp;MacOS Style Dock&nbsp;» et installe-le.</li>
+      <li>Sur la page du mod, onglet Avancé, colle les réglages dans «&nbsp;Paramètres du mod&nbsp;», puis sauvegarde.</li>
+    </ol>
+    <div class="actions"><button id="copier" type="button">Copier les réglages</button><button id="defaut" type="button">Réinitialiser</button></div>
+    <p id="note" role="status"></p>
+    <details><summary>Voir le texte des réglages</summary><textarea id="brut" readonly aria-label="Réglages au format JSON"></textarea></details>
+  </section>
+</main>
+
+<script>
+{
+const REGLAGES = /*REGLAGES*/{"dockSize.size":60,"dockSize.paddingHorizontal":13,"dockSize.paddingVertical":12,"dockSize.iconSpacing":12,"dockSize.magnification":60,"dockSize.magnificationRange":55,"dockSize.animationSpeed":100,"dockSize.autoHide":"never","dockColor.background":"light","dockColor.opacity":15,"dockColor.blur":10,"dockColor.customColor":"#333333","dockColor.capBrightness":1,"dockColor.brightnessLimit":80,"dockColor.border":"mac","dockColor.borderOpacity":100,"dockColor.borderWidth":1,"dockColor.borderColor":"#FFFFFF","dockColor.topGlowColor":"","dockColor.topGlowOpacity":18,"dockColor.topGlowSize":14,"dockColor.bottomGlowColor":"","dockColor.bottomGlowOpacity":12,"dockColor.bottomGlowSize":12,"dockColor.leftGlowColor":"","dockColor.leftGlowOpacity":8,"dockColor.leftGlowSize":8,"dockColor.rightGlowColor":"","dockColor.rightGlowOpacity":8,"dockColor.rightGlowSize":8,"liquidGlass.edgeStyle":"lens","liquidGlass.edgeDepth":17,"liquidGlass.edgeStrength":120,"liquidGlass.blur":3,"squircleIcons.enabled":1,"squircleIcons.color":"auto","squircleIcons.lightColor":"#EEEEEE","squircleIcons.darkColor":"#333333","squircleIcons.customColor":"#FFFFFF","squircleIcons.vibrance":125,"squircleIcons.sheen":1,"squircleIcons.sheenOpacity":15,"squircleIcons.sheenSize":50,"squircleIcons.topGlowColor":"#FFFFFF","squircleIcons.topGlowOpacity":25,"squircleIcons.topGlowSize":5,"squircleIcons.bottomGlowColor":"#000000","squircleIcons.bottomGlowOpacity":10,"squircleIcons.bottomGlowSize":10,"squircleIcons.leftGlowColor":"#CCCCCC","squircleIcons.leftGlowOpacity":15,"squircleIcons.leftGlowSize":5,"squircleIcons.rightGlowColor":"#CCCCCC","squircleIcons.rightGlowOpacity":5,"squircleIcons.rightGlowSize":10,"squircleIcons.shadowSpread":9,"squircleIcons.shadowDistance":9,"squircleIcons.shadowOpacity":26,"squircleIcons.shadowDirection":"down","squircleIcons.cornerStyle":"squircle","squircleIcons.cornerRadius":24,"trayColor.matchDock":1,"trayColor.capBrightness":1,"trayColor.brightnessLimit":50,"trayColor.padding":9,"trayColor.shadow":1,"trayColor.shadowColor":"","trayColor.shadowOpacity":60,"trayColor.shadowBlur":6,"trayColor.shadowOffsetX":0,"trayColor.shadowOffsetY":1,"trayColor.background":"light","trayColor.opacity":15,"trayColor.blur":10,"trayColor.customColor":"#333333","trayColor.border":"mac","trayColor.borderOpacity":100,"trayColor.borderWidth":1,"trayColor.borderColor":"#FFFFFF","dockItems.hideStart":0,"dockItems.explorerFirst":1,"dockItems.recycleBin":1,"dockItems.highResIcons":1,"dockItems.tooltips":1,"dockItems.indicators":"hybrid","dockItems.shadeIcons":1,"dockItems.launchBounce":1,"dockItems.windowsIconAnimations":0,"dockItems.bounceRecycleBin":0,"dockItems.bounceExplorer":0,"dockItems.previews":1,"dockItems.dividerAfterExplorer":0,"dockItems.dividerBeforeTrash":1,"dockItems.dividers[0]":0,"customIcons.finderPath":"","customIcons.finderMargins":0,"customIcons.finderIgnoreSquircle":0,"customIcons.startPath":"","customIcons.startMargins":0,"customIcons.startIgnoreSquircle":1,"customIcons.trashEmptyPath":"","customIcons.trashEmptyMargins":0,"customIcons.trashFullPath":"","customIcons.trashFullMargins":0,"customIcons.apps[0].app":"","customIcons.apps[0].icon":"","customIcons.apps[0].margins":0,"customIcons.apps[0].ignoreSquircle":0,"hotCorners.bottomLeft":"off","hotCorners.bottomRight":"visible","menus.controlStart":1,"menus.controlTray":1,"tooltips.color":"","tooltips.font":"","tooltips.fontSize":14,"tooltips.cornerRadius":50,"tooltips.tail":1,"tooltips.topGlowColor":"#FFFFFF","tooltips.topGlowOpacity":25,"tooltips.topGlowSize":10,"tooltips.bottomGlowColor":"#000000","tooltips.bottomGlowOpacity":10,"tooltips.bottomGlowSize":20,"tooltips.leftGlowColor":"#CCCCCC","tooltips.leftGlowOpacity":15,"tooltips.leftGlowSize":10,"tooltips.rightGlowColor":"#CCCCCC","tooltips.rightGlowOpacity":5,"tooltips.rightGlowSize":20}/*FIN*/;
+
+const $ = s => document.querySelector(s), borne = (v, a, b) => Math.min(b, Math.max(a, v));
+const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Seul Chromium (Edge, Chrome) applique un filtre SVG à ce qui est derrière un élément.
+const refracte = /Chrom(e|ium)\//.test(navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent);
+
+/* ================= Icônes ================= */
+// Le coin continu d'Apple, tel que mesuré par PaintCode (repris du mod).
+const COIN = [[1.52866,0],[1.08849,0],[.86841,0],[.66993,.0655],[.66993,.0655],[.63149,.07491],[.63149,.07491],[.37282,.16906],[.16906,.37282],[.07491,.63149],[.07491,.63149],[.0655,.66993],[.0655,.66993],[0,.86841],[0,1.08849],[0,1.52866]];
+function squircle(x, y, w, h, r) {
+  r = borne(Math.min(w, h) / 2 / 1.52866, 0, r);
+  const coins = [[x+w,y,-1,0,0,1],[x+w,y+h,0,-1,-1,0],[x,y+h,1,0,0,-1],[x,y,0,1,1,0]];
+  let d = '';
+  for (const [cx, cy, ix, iy, ox, oy] of coins) COIN.forEach(([a, b], i) => {
+    const p = `${(cx+(a*ix+b*ox)*r).toFixed(2)} ${(cy+(a*iy+b*oy)*r).toFixed(2)}`;
+    d += i ? (i % 3 === 1 ? 'C' : ' ') + p : (d ? 'L' : 'M') + p;
+  });
+  return d + 'Z';
+}
+const TUILE = squircle(0, 0, 100, 100, 24);
+const jour = new Date();
+const tuile = (c1, c2, dessin) => id => `<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient><linearGradient id="${id}r" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".22"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path d="${TUILE}" transform="translate(-1 4) scale(1.02)" opacity=".16"/><path d="${TUILE}" fill="url(#${id})"/>${dessin}<path d="${TUILE}" fill="url(#${id}r)"/><path d="${TUILE}" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.5" transform="translate(.8 .8) scale(.984)"/></svg>`;
+const APPS = [
+  {id:'explorateur', nom:'Explorateur de fichiers', dessin:tuile('#f4fbff','#cfe6f5','<path d="M17 31q0-6 6-6h17l8 8h29q6 0 6 6v32q0 6-6 6H23q-6 0-6-6z" fill="#e59a1c"/><path d="M17 43h66v28q0 6-6 6H23q-6 0-6-6z" fill="#ffcf4d"/><path d="M36 77v-9q0-4 4-4h20q4 0 4 4v9z" fill="#2f8fd0"/>')},
+  {id:'navigateur', nom:'Navigateur', dessin:tuile('#ffffff','#e3ecee','<circle cx="50" cy="50" r="35" fill="#1583a6"/><circle cx="50" cy="50" r="35" fill="none" stroke="#0b5b76" stroke-width="3"/><path d="M71 29 57 57 43 43z" fill="#ff5a3c"/><path d="M29 71 43 43 57 57z" fill="#f4f8f8"/>')},
+  {id:'courrier', nom:'Courrier', dessin:tuile('#52b5f5','#1467c8','<rect x="18" y="29" width="64" height="43" rx="6" fill="#fff"/><path d="m21 33 29 23 29-23" fill="none" stroke="#1a6fcb" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>')},
+  {id:'photos', nom:'Photos', dessin:tuile('#ffffff','#e9eff0','<rect x="16" y="22" width="68" height="56" rx="8" fill="#9fdbe2"/><circle cx="65" cy="38" r="8" fill="#ffc83d"/><path d="m16 68 21-24 17 19 9-9 21 19q-2 5-8 5H24q-8 0-8-8z" fill="#17706f"/>')},
+  {id:'musique', nom:'Musique', dessin:tuile('#ff7d6b','#dd2f4a','<path d="M41 66V31l31-7v35" fill="none" stroke="#fff" stroke-width="6.5" stroke-linejoin="round"/><ellipse cx="33" cy="67" rx="10" ry="8" fill="#fff"/><ellipse cx="64" cy="60" rx="10" ry="8" fill="#fff"/>')},
+  {id:'calendrier', nom:'Calendrier', dessin:tuile('#ffffff','#ecefef',`<path d="M0 28V24Q0 0 24 0h52q24 0 24 24v4z" fill="#e5432f"/><text x="50" y="78" text-anchor="middle" font-family="Segoe UI,system-ui,sans-serif" font-size="47" font-weight="600" fill="#23292b">${jour.getDate()}</text>`)},
+  {id:'notes', nom:'Notes', dessin:tuile('#fffdf3','#f3ecd3','<path d="M0 28V24Q0 0 24 0h52q24 0 24 24v4z" fill="#f7c531"/><path d="M20 46h60M20 60h60M20 74h38" stroke="#b7ae8f" stroke-width="4.5" stroke-linecap="round"/>')},
+  {id:'terminal', nom:'Terminal', dessin:tuile('#3c4a4e','#141c1e','<path d="m24 34 16 15-16 15" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M49 67h26" stroke="#7fd0cf" stroke-width="7" stroke-linecap="round"/>')},
+  {id:'parametres', nom:'Paramètres', dessin:tuile('#c4ced1','#7f8f94',`<g fill="#3a474b">${[0,45,90,135].map(a=>`<rect x="43" y="16" width="14" height="68" rx="4" transform="rotate(${a} 50 50)"/>`).join('')}<circle cx="50" cy="50" r="25"/></g><circle cx="50" cy="50" r="11" fill="#dfe6e8"/>`)},
+];
+const LOGO = {id:'demarrer', nom:'Démarrer', dessin:id=>`<svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#6fdcfb"/><stop offset="1" stop-color="#0a6fd0"/></linearGradient></defs><path d="M10 14q0-4 4-4h34v38H10zM52 10h34q4 0 4 4v34H52zM10 52h38v38H14q-4 0-4-4zM52 52h38v34q0 4-4 4H52z" fill="url(#${id})"/></svg>`};
+const BAC = {id:'corbeille', nom:'Corbeille', dessin:()=>`<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M17 20h66l-8 70q-1 7-8 7H33q-7 0-8-7z" fill="#eef5f6" fill-opacity=".62"/><path d="M34 32l4 52M50 32v52M66 32l-4 52" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".75"/><rect x="11" y="11" width="78" height="12" rx="6" fill="#fff" fill-opacity=".92"/><path d="m39 66 11-18 11 18z" fill="none" stroke="#2b7f93" stroke-width="5" stroke-linejoin="round"/></svg>`};
+const trait = (d, plus='') => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/>${plus}</svg>`;
+const P = {
+  fleche: trait('m4 12 6-6 6 6'),
+  nuage: trait('M6 15.5a3.7 3.7 0 0 1-.3-7.4 4.6 4.6 0 0 1 8.9-.4 3.9 3.9 0 0 1-.4 7.8z'),
+  bouclier: trait('M10 2.5 16.5 5v4.6c0 4-2.7 6.7-6.5 8-3.8-1.3-6.5-4-6.5-8V5zM7 10l2.2 2.2L13 8.2'),
+  wifi: trait('M2.500 8a11 11 0 0 1 15 0M5.300 11a7 7 0 0 1 9.400 0', '<circle cx="10" cy="14.800" r="1.400" fill="currentColor" stroke="none"/>'),
+  son: trait('M3 7.700h3L10 4v12l-4-3.700H3zM13 7.500a3.800 3.800 0 0 1 0 5M15.300 5.200a7 7 0 0 1 0 9.600'),
+  pile: trait('M2 6.500h14v7H2zM18 9v2', '<path d="M4 8.500h8v3H4z" fill="currentColor" stroke="none"/>'),
+  cloche: trait('M4.500 14.500V9a5.500 5.500 0 0 1 11 0v5.500zM8.500 17h3'),
+  bluetooth: trait('m5.500 6.500 9 7L10 17.500v-15l4.500 4-9 7'),
+  avion: trait('M10 2.500v15M10 8 2.500 12M10 8l7.500 4M7.500 17.500h5'),
+  usb: trait('M10 17V3M7.500 5.500 10 3l2.500 2.500M10 13l-4-2.500V8M10 11l4-2V7'),
+  soleil: trait('M10 1.800v2M10 16.200v2M1.800 10h2M16.200 10h2M4.200 4.200l1.400 1.400M14.400 14.400l1.400 1.400M15.800 4.200l-1.400 1.400M5.600 14.400l-1.400 1.400', '<circle cx="10" cy="10" r="3.500"/>'),
+};
+
+/* ================= Réglages ================= */
+const R = {...REGLAGES}; let fondActif = 'jour', perso = '';
+const CHAMPS = [
+  {k:'liquidGlass.edgeStyle', n:'Matière', o:[['lens','Liquid Glass'],['off','Verre dépoli']]},
+  {k:'dockColor.background', n:'Teinte', o:[['light','Claire'],['dark','Sombre']]},
+  {k:'dockSize.size', n:'Taille', min:30, max:100},
+  {k:'dockSize.magnification', n:'Grossissement au survol', min:0, max:100},
+  {k:'dockColor.opacity', n:'Opacité', min:0, max:70},
+  {k:'liquidGlass.edgeStrength', n:'Déformation du bord', min:0, max:150},
+  {k:'dockSize.autoHide', n:'Fenêtre agrandie', o:[['never','Barre visible'],['hybrid','Barre masquée']]},
+  {k:'fond', n:"Fond de l'aperçu", o:[['jour','Jour'],['nuit','Nuit'],['lignes','Lignes']]},
+];
+const memoire = {lire(){try{return JSON.parse(localStorage.getItem('barre-verre')||'{}')}catch{return {}}}, ecrire(){try{localStorage.setItem('barre-verre',JSON.stringify(ecarts()))}catch{}}};
+const ecarts = () => ({fond:fondActif, ...Object.fromEntries(CHAMPS.filter(c=>c.k in R && R[c.k]!==REGLAGES[c.k]).map(c=>[c.k,R[c.k]]))});
+function charger(d) { for (const c of CHAMPS) if (c.k in d) { const v = d[c.k];
+  if (c.o ? c.o.some(o=>o[0]===v) : Number.isInteger(v) && v>=c.min && v<=c.max) c.k==='fond' ? fondActif = v : R[c.k] = v; } }
+charger(memoire.lire());
+charger(window.claude?.hot?.data ?? {});
+window.claude?.hot?.snapshot?.(ecarts);
+
+const val = c => c.k==='fond' ? fondActif : R[c.k];
+$('#champs').innerHTML = CHAMPS.map((c,i) => c.o
+  ? `<fieldset><legend>${c.n}</legend><div class="seg">${c.o.map(([v,t])=>`<label><input type="radio" id="c${i}-${v}" name="c${i}" value="${v}"><span>${t}</span></label>`).join('')}</div></fieldset>`
+  : `<div><label class="n" for="c${i}">${c.n}<output id="s${i}"></output></label><input type="range" id="c${i}" min="${c.min}" max="${c.max}"></div>`).join('')
+  + `<div><label class="fichier actions" for="photo"><span class="fichier">Essayer avec mon fond d'écran</span><input type="file" id="photo" accept="image/*"></label></div>`;
+function montrerChamps() {
+  CHAMPS.forEach((c,i) => { if (c.o) { const e = document.getElementById(`c${i}-${val(c)}`); if (e) e.checked = true; }
+    else { $(`#c${i}`).value = val(c); $(`#s${i}`).value = val(c); } });
+  $('#brut').value = JSON.stringify(R, null, 2);
+}
+$('#champs').addEventListener('input', e => {
+  if (e.target.id === 'photo') { const f = e.target.files[0]; if (f) { if (perso) URL.revokeObjectURL(perso); perso = URL.createObjectURL(f); peindreFond(); } return; }
+  const c = CHAMPS[+e.target.id.match(/^c(\d+)/)[1]], v = c.o ? e.target.value : +e.target.value;
+  if (c.k === 'fond') { fondActif = v; perso = ''; peindreFond(); } else R[c.k] = v;
+  memoire.ecrire(); montrerChamps(); mesurer();
+});
+$('#defaut').onclick = () => { Object.assign(R, REGLAGES); fondActif = 'jour'; perso = ''; $('#photo').value = ''; memoire.ecrire(); montrerChamps(); peindreFond(); mesurer(); dire('Réglages remis comme au départ.'); };
+const dire = t => { $('#note').textContent = t; };
+$('#copier').onclick = async () => {
+  try { await navigator.clipboard.writeText($('#brut').value); dire('Copié. Colle-les dans Windhawk, onglet Avancé.'); }
+  catch { $('details').open = true; $('#brut').focus(); $('#brut').select(); dire('Copie bloquée ici : le texte est sélectionné, fais Ctrl+C.'); }
+};
+const noteDepart = () => refracte ? "Avec Liquid Glass, la barre n'apparaît pas dans les captures d'écran ni les partages d'écran. Le verre dépoli n'a pas cette limite." : "Ton navigateur ne montre pas la déformation du verre. Ouvre cette page dans Edge ou Chrome pour la voir.";
+dire(noteDepart());
+
+/* ================= Fond d'écran ================= */
+function peindreFond() {
+  const f = $('#fond');
+  if (perso) { f.innerHTML = ''; f.style.backgroundImage = `url("${perso}")`; return; }
+  f.style.backgroundImage = '';
+  if (fondActif === 'lignes') { f.innerHTML = `<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice"><rect width="1600" height="1000" fill="#f6f1e4"/>${Array.from({length:25},(_,i)=>`<path d="M0 ${i*40+20}H1600" stroke="${i%2?'#0b5b66':'#f0684a'}" stroke-width="10"/>`).join('')}${Array.from({length:40},(_,i)=>`<path d="M${i*40+20} 0V1000" stroke="#10262b" stroke-width="3"/>`).join('')}</svg>`; return; }
+  const n = fondActif === 'nuit', c = n
+    ? {a:'#0c2a3d',b:'#2f6373',s:'#f3ecd2',l1:'#234a59',l2:'#173a46',l3:'#0f2b34',m1:'#2c6474',m2:'#0b2c3a',v:'#9cc9cf',r:'#081d23',h:'#1b5148',f:'#c5566a',g:'#e2b65a'}
+    : {a:'#7cc8d8',b:'#fbe3b5',s:'#fff6d8',l1:'#8fbcb8',l2:'#4c9290',l3:'#e98a62',m1:'#4fb9bd',m2:'#0a5f70',v:'#e9fbf5',r:'#0c4149',h:'#1b7a5c',f:'#f0684a',g:'#ffc83d'};
+  let g = 7; const h = () => (g = g * 16807 % 2147483647) / 2147483647;
+  const vagues = Array.from({length:90},(_,i)=>{const t=i/90,y=560+t*t*400,w=30+t*130*(.5+h()),x=h()*1700-50;return `<path d="M${x.toFixed()} ${y.toFixed()}q${(w/2).toFixed()} ${(-3-t*9).toFixed()} ${w.toFixed()} 0" stroke-width="${(1.5+t*4.5).toFixed(1)}"/>`}).join('');
+  const fleurs = Array.from({length:64},(_,i)=>{const x=i*25.500+h()*22-10,ht=40+h()*105,p=(h()-.5)*50,r=6+h()*9,y=1000-ht;return `<path d="M${x.toFixed()} 1000q${(p*.2).toFixed()} ${(-ht*.6).toFixed()} ${p.toFixed()} ${(-ht).toFixed()}" stroke="${c.h}" stroke-width="5" fill="none"/>${i%3?[0,72,144,216,288].map(a=>`<ellipse cx="${(x+p).toFixed()}" cy="${(y-r*.8).toFixed()}" rx="${(r*.55).toFixed(1)}" ry="${r.toFixed(1)}" fill="${i%4?c.f:'#fff4e6'}" transform="rotate(${a} ${(x+p).toFixed()} ${y.toFixed()})"/>`).join('')+`<circle cx="${(x+p).toFixed()}" cy="${y.toFixed()}" r="${(r*.42).toFixed(1)}" fill="${c.g}"/>`:''}`}).join('');
+  f.innerHTML = `<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="ciel" x2="0" y2="1"><stop stop-color="${c.a}"/><stop offset="1" stop-color="${c.b}"/></linearGradient><linearGradient id="mer" x2="0" y2="1"><stop stop-color="${c.m1}"/><stop offset="1" stop-color="${c.m2}"/></linearGradient></defs>
+  <rect width="1600" height="600" fill="url(#ciel)"/><circle cx="1010" cy="${n?250:400}" r="${n?44:74}" fill="${c.s}"/>
+  <path d="M0 470q150-60 300-30t310 10 290 34 330-40 370 6v130H0z" fill="${c.l1}"/>
+  <rect y="545" width="1600" height="455" fill="url(#mer)"/>
+  <path d="M1600 260q-130 6-190 70t-70 110-90 60-60 60h410z" fill="${c.l3}"/><path d="M1600 330q-80 20-110 90t-90 140h200z" fill="${c.l2}"/>
+  <path d="M0 330q110 10 160 80t110 90 70 62H0z" fill="${c.l2}"/><path d="M0 430q80 8 110 60t90 72H0z" fill="${c.r}"/>
+  <g stroke="${c.v}" stroke-opacity="${n?.35:.6}" fill="none" stroke-linecap="round">${vagues}</g>
+  <g transform="translate(700 470)"><path d="M0 0v96L-52 92Q-14 50 0 0z" fill="#fff"/><path d="M8 14q40 40 44 78H8z" fill="${c.f}"/><path d="M-50 100H62q-10 24-30 24h-58q-16 0-24-24z" fill="${c.r}"/></g>
+  <path d="M0 1000v-88q120-46 260-30t240 62 220-6 260 18 230-46 390-8v98z" fill="${c.r}"/>${fleurs}</svg>`;
+}
+
+/* ================= Verre : réfraction et liseré (portés du mod) ================= */
+const PLI = 1/4.8, ETIRE = .6;
+const decalage = u => { if (u >= PLI) return 2*u*u + 2*PLI*ETIRE; const x = Math.max(u+ETIRE, 0); return 2*PLI*x*x/(PLI+ETIRE); };
+// Pour chaque pixel : d'où il tire sa couleur (rouge = horizontal, vert = vertical), en trois tranches.
+function carteVerre(h, r) {
+  const Q = 2, rim = Math.min(R['liquidGlass.edgeDepth'], h/4), f = R['liquidGlass.edgeStrength']/100;
+  const portee = rim*(1+ETIRE), rond = Math.max(r, portee), bout = Math.ceil(rond+portee)+2, w = bout*2+2, ech = Math.max(2*decalage(1)*rim*f, 1);
+  const W = w*Q, H = Math.round(h*Q), im = new ImageData(W, H), d = im.data, dw = w/2, dh = h/2;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y*W+x)*4, px = (x+.5)/Q-dw, py = (y+.5)/Q-dh, ax = Math.abs(px), ay = Math.abs(py);
+    d[i] = d[i+1] = 128; d[i+3] = 255;
+    const qx = ax-(dw-r), qy = ay-(dh-r), pr = Math.max(0, r-Math.min(Math.max(qx,qy),0)-Math.hypot(Math.max(qx,0),Math.max(qy,0)));
+    if (pr >= portee) continue;
+    const nx = Math.max(ax-(dw-rond),0), ny = Math.max(ay-(dh-rond),0), l = Math.hypot(nx,ny); if (!l) continue;
+    const o = rim*decalage(1-pr/rim)*f/ech/l*255;
+    d[i] = Math.round(128-Math.sign(px)*nx*o); d[i+1] = Math.round(128-Math.sign(py)*ny*o);
+  }
+  return {bout, ech, t:tranches(im, bout*Q)};
+}
+function tranches(im, b) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  return [[0,b],[b,1],[im.width-b,b]].map(([d,l]) => { c.width = l; c.height = im.height; x.putImageData(im,-d,0); return c.toDataURL(); });
+}
+const clarte = v => Math.round(v*255);
+function lisere(h, r, ref) {
+  const sombre = R['dockColor.background'] === 'dark', L = sombre ? .2 : .8, clair = clarte(L+(1-L)*.7), noir = clarte(L*.3), K = 2;
+  const bords = ['top','bottom','left','right'].map(s => ({o:R[`dockColor.${s}GlowOpacity`]/100, p:R[`dockColor.${s}GlowSize`]/100*ref*K}));
+  const bout = Math.ceil(Math.max(1.52866*r + Math.max(bords[0].p,bords[1].p)/K, bords[2].p/K, bords[3].p/K)+2), W = (bout*2+2)*K+2*K, H = Math.round(h*K)+2*K;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', {willReadFrequently:true});
+  x.fill(new Path2D(squircle(K, K, W-2*K, H-2*K, r*K)));
+  const forme = Float32Array.from({length:W*H}, ((p) => (_, i) => p[i*4+3]/255)(x.getImageData(0,0,W,H).data));
+  const bouge = (cx, cy, n) => { const m = new Float32Array(W*H), e = Math.floor(n), q = n-e, at = (a,b) => a>=0&&b>=0&&a<W&&b<H ? forme[b*W+a] : 0;
+    for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) m[b*W+a] = at(a-cx*e,b-cy*e)*(1-q)+at(a-cx*(e+1),b-cy*(e+1))*q; return m; };
+  const flou = (v, s) => { const n = Math.round((Math.sqrt(4*s*s+1)-1)/2); if (n < 1) return v; let t = new Float32Array(v.length);
+    const passe = (src,dst,nl,len,pas,pl) => { for (let l = 0; l < nl; l++) { const b = l*pl; let q = 0; for (let k = -n; k <= n; k++) q += src[b+borne(k,0,len-1)*pas];
+      for (let i = 0; i < len; i++) { dst[b+i*pas] = q/(2*n+1); q += src[b+Math.min(i+n+1,len-1)*pas]-src[b+Math.max(i-n,0)*pas]; } } };
+    for (let i = 0; i < 3; i++) { passe(v,t,H,W,1,W); passe(t,v,W,H,W,1); } return v; };
+  const col = new Float32Array(W*H), alp = new Float32Array(W*H), pose = (i, g, a) => { const s = a+alp[i]*(1-a); if (s > 0) col[i] = (g*a+col[i]*alp[i]*(1-a))/s; alp[i] = s; };
+  const sens = [[0,1],[0,-1],[1,0],[-1,0]], dedans = new Float32Array(W*H), dehors = new Float32Array(W*H);
+  bords.forEach((b, s) => { const [cx,cy] = sens[s], luit = b.o > 0 && b.p > 0;
+    if (luit) { const m = flou(bouge(cx,cy,b.p*.4), b.p*.2); for (let i = 0; i < m.length; i++) pose(i, clair, b.o*forme[i]*borne(1-m[i],0,1)); }
+    const m = luit ? bouge(cx,cy,K) : bouge(-cx,-cy,K); for (let i = 0; i < m.length; i++) luit ? dedans[i] = Math.max(dedans[i], forme[i]*(1-m[i])) : dehors[i] = Math.max(dehors[i], m[i]*(1-forme[i])); });
+  const ligne = .2+.45*borne(R['dockColor.opacity']/30,0,1), im = new ImageData(W,H);
+  for (let i = 0; i < W*H; i++) { if (dedans[i]) pose(i, clair, ligne*.5*dedans[i]); if (dehors[i]) pose(i, noir, ligne*dehors[i]);
+    im.data[i*4] = im.data[i*4+1] = im.data[i*4+2] = col[i]; im.data[i*4+3] = alp[i]*255; }
+  return {bout:bout+1, t:tranches(im, (bout+1)*K)};
+}
+const plafond = p => `<feComponentTransfer>${'RGB'.split('').map(c=>`<feFunc${c} type="linear" slope="${1/p}"/>`).join('')}</feComponentTransfer><feComponentTransfer>${'RGB'.split('').map(c=>`<feFunc${c} type="linear" slope="${p}"/>`).join('')}</feComponentTransfer>`;
+class Plaque {
+  constructor(el, nom) { this.el = el; this.nom = nom; this.verre = el.querySelector('.verre'); this.teinte = el.querySelector('.teinte'); this.l = [...el.querySelectorAll('.lisere span')]; this.w = 0; }
+  forme(h, r, ref) {   // quand la hauteur ou les réglages changent
+    Object.assign(this, {h, r}); this.w = 0;
+    const li = lisere(h, r, ref); this.l.forEach((s,i) => { s.style.backgroundImage = `url(${li.t[i]})`; if (i !== 1) s.style.width = li.bout+'px'; });
+    this.teinte.style.background = `rgb(${R['dockColor.background']==='dark'?'51 51 51':'204 204 204'} / ${R['dockColor.opacity']}%)`;
+    const lentille = R['liquidGlass.edgeStyle'] !== 'off', flou = (lentille ? R['liquidGlass.blur'] : R['dockColor.blur'])*.6;
+    const limite = R[this.nom === 'lentille' ? 'dockColor.brightnessLimit' : 'trayColor.brightnessLimit']/100;
+    this.filtre = null; let f = `blur(${flou}px)`;
+    if (refracte && lentille) {
+      const c = this.c = carteVerre(h, r); document.getElementById(this.nom)?.remove();
+      const im = (i, x, w) => `<feImage href="${c.t[i]}" x="${x}" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="${'gmd'[i]}"/>`;
+      $('#filtres').insertAdjacentHTML('beforeend', `<filter id="${this.nom}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="10" height="${h}">${im(0,0,c.bout)}${im(1,c.bout-1,10)}${im(2,0,c.bout)}<feMerge result="carte"><feMergeNode in="m"/><feMergeNode in="g"/><feMergeNode in="d"/></feMerge><feDisplacementMap in="SourceGraphic" in2="carte" scale="${c.ech}" xChannelSelector="R" yChannelSelector="G"/><feGaussianBlur stdDeviation="${flou}"/>${plafond(limite)}</filter>`);
+      this.filtre = document.getElementById(this.nom); f = `url(#${this.nom})`;
+    } else if (refracte) {
+      document.getElementById(this.nom+'P')?.remove(); $('#filtres').insertAdjacentHTML('beforeend', `<filter id="${this.nom}P" color-interpolation-filters="sRGB" x="0" y="0" width="1" height="1">${plafond(limite)}</filter>`); f += ` url(#${this.nom}P)`;
+    }
+    this.verre.style.webkitBackdropFilter = this.verre.style.backdropFilter = f;
+  }
+  place(x, y, w) {
+    const s = this.el.style; s.transform = `translate(${x}px,${y}px)`;
+    if (Math.abs(w-this.w) < .05) return; this.w = w; s.width = w+'px'; s.height = this.h+'px';
+    this.verre.style.clipPath = this.teinte.style.clipPath = `path("${squircle(0,0,w,this.h,this.r)}")`;
+    if (this.filtre) { const [ , m, d] = this.filtre.querySelectorAll('feImage'), b = this.c.bout; this.filtre.setAttribute('width', w); m.setAttribute('width', Math.max(1, w-2*b+2)); d.setAttribute('x', w-b); }
+  }
+}
+
+/* ================= Bureau ================= */
+const bureau = $('#bureau'), plaque = new Plaque($('#plaque'), 'lentille'), plaqueZone = new Plaque($('#plaqueZone'), 'lentilleZone');
+let W = 0, H = 0, ech = 1, T = {}, rangee = [], compact = null;
+const fenetres = []; let pile = 10;
+
+$('#zone').innerHTML = `<button id="bFleche" data-menu="cache" aria-label="Afficher les icônes cachées" aria-expanded="false">${P.fleche}</button><button class="sup" aria-label="Stockage en ligne">${P.nuage}</button><button class="sup" aria-label="Sécurité">${P.bouclier}</button><button id="bRapides" data-menu="rapides" aria-label="Réseau, son et batterie" aria-expanded="false">${P.wifi}${P.son}${P.pile}</button><button id="horloge" data-menu="agenda" aria-expanded="false"><div><span></span><span></span></div></button><button class="sup" data-menu="agenda" aria-label="Notifications" aria-expanded="false">${P.cloche}</button>`;
+$('#cache .grille').innerHTML = [['bluetooth','Bluetooth'],['usb','Périphériques USB'],['cloche','Rappels']].map(([i,n])=>`<button aria-label="${n}">${P[i]}</button>`).join('');
+$('#rapides').innerHTML = `<div class="bascule">${[['wifi','Wi-Fi',1],['bluetooth','Bluetooth',1],['avion','Mode avion',0]].map(([i,n,a])=>`<span><button aria-label="${n}" aria-pressed="${!!a}">${P[i]}</button>${n}</span>`).join('')}</div><div class="curs">${P.soleil}<input type="range" id="lum" aria-label="Luminosité" value="80"></div><div class="curs">${P.son}<input type="range" id="vol" aria-label="Volume" value="45"></div>`;
+$('#rapides').addEventListener('click', e => { const b = e.target.closest('[aria-pressed]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
+{ const a = jour.getFullYear(), m = jour.getMonth(), d0 = (new Date(a,m,1).getDay()+6)%7, nb = new Date(a,m+1,0).getDate();
+  $('#agenda h2').textContent = jour.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).replace(/^./, l=>l.toUpperCase());
+  $('#mois').innerHTML = ['l','m','m','j','v','s','d'].map(j=>`<b>${j}</b>`).join('') + '<span></span>'.repeat(d0) + Array.from({length:nb},(_,i)=>`<span${i+1===jour.getDate()?' class="auj"':''}>${i+1}</span>`).join(''); }
+const heure = () => { const n = new Date(), s = $('#horloge').querySelectorAll('span'); s[0].textContent = n.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}); s[1].textContent = n.toLocaleDateString('fr-FR'); };
+heure(); setInterval(heure, 5000);
+$('#epingles').innerHTML = APPS.map((a,i)=>`<button data-app="${a.id}">${a.dessin('e'+i)}${a.nom.split(' ')[0]}</button>`).join('');
+$('#chercher').addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); for (const b of $('#epingles').children) b.hidden = !b.textContent.toLowerCase().includes(q); });
+
+function ouvrirMenu(id, bouton) {
+  const vu = $('#'+id)?.classList.contains('ouvert');
+  document.querySelectorAll('.menu').forEach(m => m.classList.remove('ouvert')); document.querySelectorAll('#bureau [aria-expanded]').forEach(b => b.setAttribute('aria-expanded','false'));
+  if (!id || vu) return; const m = $('#'+id); placerMenus(); m.classList.add('ouvert'); bouton?.setAttribute('aria-expanded','true');
+}
+function placerMenus() {
+  const bas = Math.max(T.haut || 0, 66)+10;
+  const d = $('#demarrer').style; d.width = '520px'; d.left = (W-520)/2+'px'; d.top = Math.max(8, (H-$('#demarrer').offsetHeight)/2)+'px';
+  for (const [id, l] of [['rapides',330],['agenda',274]]) Object.assign($('#'+id).style, {width:l+'px', right:'8px', bottom:bas+'px', transformOrigin:'100% 100%'});
+  Object.assign($('#cache').style, {left:borne($('#zone').offsetLeft-70, 8, W-180)+'px', bottom:bas+'px'});
+}
+bureau.addEventListener('click', e => {
+  const m = e.target.closest('[data-menu]'); if (m) return ouvrirMenu(m.dataset.menu, m);
+  const a = e.target.closest('[data-app]'); if (a) return clicApp(a.dataset.app);
+  if (!e.target.closest('.menu')) ouvrirMenu();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') ouvrirMenu(); });
+
+/* ---- Fenêtres ---- */
+const TEXTE = {notes:'<p><strong>À faire défiler derrière le verre</strong></p><p>Attrape cette fenêtre par son titre et passe-la derrière la barre.</p><p>Le milieu reste net, et le bord courbe le texte comme une vraie plaque de verre.</p><p>Pain, café, oranges</p><p>Rappeler Camille avant midi</p><p>Billets de train pour samedi</p><p>Arroser les plantes du balcon</p>'};
+function fenetre(id, x, y, l, h) {
+  const a = [...APPS, BAC].find(a => a.id === id), el = document.createElement('section'); el.className = 'fen';
+  el.setAttribute('aria-label', a.nom); Object.assign(el.style, {left:x+'px', top:y+'px', width:l+'px', height:h+'px', zIndex:++pile});
+  el.innerHTML = `<header>${a.dessin('f'+pile)}<b>${a.nom}</b><button aria-label="Réduire">–</button><button aria-label="Agrandir">□</button><button aria-label="Fermer">✕</button></header><div>${TEXTE[id] || (id==='corbeille' ? '<p>La corbeille est vide.</p>' : '<i class="t"></i>'+[92,78,85,60,88,72,40].map(p=>`<i style="width:${p}%"></i>`).join(''))}</div>`;
+  const f = {id, el, x, y, l, h, max:false, reduite:false}; fenetres.push(f); $('#fenetres').append(el);
+  const [bR, bM, bF] = el.querySelectorAll('header button');
+  bR.onclick = () => { f.reduite = true; montrerFen(); }; bM.onclick = () => { f.max = !f.max; montrerFen(); }; bF.onclick = () => { fenetres.splice(fenetres.indexOf(f),1); el.remove(); montrerFen(); };
+  el.addEventListener('pointerdown', () => devant(f));
+  const t = el.querySelector('header'); let p = null;
+  t.addEventListener('pointerdown', e => { if (e.target.closest('button') || f.max) return; p = [e.clientX/ech-f.x, e.clientY/ech-f.y]; t.setPointerCapture(e.pointerId); });
+  t.addEventListener('pointermove', e => { if (!p) return; f.x = borne(e.clientX/ech-p[0], 60-f.l, W-60); f.y = borne(e.clientY/ech-p[1], 0, H-30); el.style.left = f.x+'px'; el.style.top = f.y+'px'; });
+  t.addEventListener('pointerup', () => p = null); t.addEventListener('pointercancel', () => p = null);
+  montrerFen(); return f;
+}
+const devant = f => { f.el.style.zIndex = ++pile; montrerFen(); };
+const active = () => fenetres.filter(f => !f.reduite).sort((a,b) => b.el.style.zIndex-a.el.style.zIndex)[0];
+function montrerFen() {
+  for (const f of fenetres) { f.el.hidden = f.reduite; f.el.style.display = f.reduite ? 'none' : ''; f.el.classList.toggle('max', f.max);
+    Object.assign(f.el.style, f.max ? {left:0, top:0, width:W+'px', height:(R['dockSize.autoHide']==='never' ? H-T.haut : H)+'px'} : {left:f.x+'px', top:f.y+'px', width:f.l+'px', height:f.h+'px'}); }
+  const av = active();
+  for (const o of rangee) { const ici = fenetres.some(f => f.id === o.id); o.pt.style.visibility = ici ? '' : 'hidden'; o.pt.style.background = av?.id === o.id ? '#f0684a' : T.marque; }
+  reveiller();
+}
+function clicApp(id) {
+  if (id === 'demarrer') return ouvrirMenu('demarrer', rangee[0].el);
+  ouvrirMenu(); const f = fenetres.find(f => f.id === id);
+  if (f) { if (f.reduite) { f.reduite = false; devant(f); } else if (active() === f) { f.reduite = true; montrerFen(); } else devant(f); return; }
+  const o = rangee.find(o => o.id === id), n = fenetres.length % 5;
+  const ouvrir = () => fenetre(id, W*.16+n*64, 34+n*34, Math.min(440, W*.55), Math.min(330, H*.56));
+  if (o && !calme && id !== 'corbeille') { o.saut ??= {t:performance.now(), n:1}; o.ouvre ??= setTimeout(() => { o.ouvre = null; ouvrir(); }, 900); reveiller(); } else ouvrir();
+}
+
+/* ---- Tailles, comme dans le mod ---- */
+function tailles(ic) {
+  const k = ic/44, g = Math.round(R['dockSize.iconSpacing']*k), px = Math.round(R['dockSize.paddingHorizontal']*k), py = Math.round(R['dockSize.paddingVertical']*k), v = 1.25*g;
+  return {ic, g, px, py, pas:ic+g, hd:ic+2*py, r:Math.round((ic+2*py)*.3), bas:Math.round(ic/7), rayon:ic*(1+R['dockSize.magnificationRange']/20), v, div:2*v+1};
+}
+function largeurMax(t, n) {   // place que prend le grossissement, au pire
+  const plus = R['dockSize.magnification']/100, mil = n*t.pas/2; let m = 0;
+  for (let e = 0; e < 8; e++) { const x = mil+e*t.pas/8; let s = 0; for (let i = 0; i < n; i++) { const d = Math.abs(x-(i+.5)*t.pas); if (d < t.rayon) s += (Math.cos(d/t.rayon*Math.PI)+1)/2; } m = Math.max(m, s); }
+  return plus*m*t.pas;
+}
+function mesurer() {
+  const boite = $('#ecran').getBoundingClientRect(), petit = boite.width < 620, mini = petit ? 800 : 1240;
+  ech = Math.min(1, boite.width/mini); W = boite.width/ech; H = boite.height/ech;
+  Object.assign(bureau.style, {width:W+'px', height:H+'px', transform:ech === 1 ? '' : `scale(${ech})`});
+  if (petit !== compact) { compact = petit; document.querySelectorAll('.sup').forEach(b => b.style.display = petit ? 'none' : '');
+    const liste = [LOGO, ...(petit ? APPS.filter(a => !['photos','calendrier','terminal','parametres'].includes(a.id)) : APPS), BAC];
+    $('#icones').innerHTML = liste.map((a,i) => `<button data-app="${a.id}" aria-label="${a.nom}">${a.dessin('d'+i)}</button>`).join(''); $('#points').innerHTML = '<div class="pt"></div>'.repeat(liste.length);
+    rangee = liste.map((a,i) => ({id:a.id, nom:a.nom, el:$('#icones').children[i], pt:$('#points').children[i], s:1})); }
+  // Zone de notification : une rangée de 48 px, son verre 4 px autour des bords de l'écran.
+  const z = $('#zone'), marge = R['trayColor.padding'], lz = z.offsetWidth, hz = 48+2*(marge-4);
+  Object.assign(z.style, {left:W-marge-lz+'px', top:H-marge-48+'px'});
+  // Le dock rétrécit plutôt que de toucher la zone de droite.
+  const n = rangee.length, plein = Math.round(44*2**((R['dockSize.size']-60)/50)), placeZone = lz+2*marge+4;
+  let t; for (let ic = plein; ic >= 24; ic--) { t = tailles(ic); t.l = n*t.pas-t.g+2*t.px+t.div; if (t.l/2+largeurMax(t,n)/2 <= W/2-placeZone-t.bas) break; }
+  T = t; T.x = (W-T.l)/2; T.y = H-T.bas-T.hd; T.haut = Math.max(T.bas+T.hd, 48, 48+marge+marge-4);
+  const clair = R['dockColor.background'] === 'light'; T.marque = clair ? 'rgb(13 13 13 / .78)' : 'rgb(230 230 230 / .6)';
+  rangee.forEach((o,i) => { const c = o.id === 'corbeille'; o.c = T.x+T.px+i*T.pas+T.ic/2+(c ? T.div : 0); o.w = T.pas; Object.assign(o.el.style, {width:T.ic+'px', height:T.ic+'px', left:o.c-T.ic/2+'px', top:T.y+T.py+'px'}); });
+  plaque.forme(T.hd, T.r, T.hd); plaqueZone.forme(hz, hz*.3, T.hd);
+  plaqueZone.place(W-marge-lz-marge-0, H-marge-48-marge+4, lz+2*marge-4);
+  Object.assign($('#trait').style, {height:T.hd-2*Math.round(T.py*.7)+'px', top:T.y+Math.round(T.py*.7)+'px', background:T.marque});
+  const b = $('#bulle').style; b.background = b.borderColor = clair ? '#bfbfbf' : '#404040'; b.color = clair ? '#0a0a0a' : '#f5f5f5';
+  placerMenus(); montrerFen(); reveiller();
+}
+
+/* ---- Animation : grossissement, étirement, rebond, masquage ---- */
+let souris = null, tourne = false, avant = 0, cacheY = 0, ancreG = false, crueMax = 0, crueAvant = 0, glisse = 0, revele = false;
+const reveiller = () => { if (!tourne) { tourne = true; avant = performance.now(); requestAnimationFrame(image); } };
+bureau.addEventListener('pointermove', e => {
+  const b = $('#ecran').getBoundingClientRect(), x = (e.clientX-b.left)/ech, y = (e.clientY-b.top)/ech, dedans = x > plaque.x0 && x < plaque.x1;
+  if (y > H-4 && dedans) revele = true; else if (y < T.y-30) revele = false;
+  const haut = souris ? T.y-T.ic*R['dockSize.magnification']/100 : T.y;
+  souris = dedans && y >= haut && !(e.buttons && e.target.closest('.fen')) ? x : null; reveiller();
+});
+bureau.addEventListener('pointerleave', () => { souris = null; revele = false; reveiller(); });
+bureau.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') { souris = null; reveiller(); } });
+
+function image(t) {
+  const dt = Math.min((t-avant)/1000, .1); avant = t;
+  const a = calme ? 1 : 1-Math.exp(-Math.max(dt,.001)/(Math.max(1,R['dockSize.animationSpeed'])/3000)); let fini = true;
+  const cachee = R['dockSize.autoHide'] === 'hybrid' && fenetres.some(f => f.max && !f.reduite) && !revele, but = cachee ? T.bas+T.hd+2 : 0;
+  cacheY += (but-cacheY)*(calme ? 1 : Math.min(1, a*.6)); if (Math.abs(but-cacheY) < .3) cacheY = but; else fini = false;
+  const sur = souris !== null && !cachee; let total = 0;
+  for (const o of rangee) { const d = Math.abs((souris ?? 0)-o.c), k = sur && d < T.rayon ? (Math.cos(d/T.rayon*Math.PI)+1)/2 : 0, v = 1+R['dockSize.magnification']/100*k;
+    o.s += (v-o.s)*a; if (Math.abs(v-o.s) < .001) o.s = v; else fini = false; total += (o.s-1)*o.w; }
+  // Le bout le plus loin de la souris reste en place, comme sur un Mac.
+  const etait = ancreG, crue = g => g ? crueMax/2 : total-crueMax/2;
+  if (sur) { ancreG = souris > W/2; crueMax = Math.max(crueMax, total); } else crueMax = crueAvant > 0 ? crueMax*total/crueAvant : total;
+  crueAvant = total; if (ancreG !== etait) glisse += crue(etait)-crue(ancreG);
+  glisse *= 1-a; if (Math.abs(glisse) < .05) glisse = 0; else fini = false;
+  const g = crue(ancreG)+glisse; let av = 0, vise = null;
+  rangee.forEach((o, i) => { const e = (o.s-1)*o.w, dx = av+e/2-g; if (o.id === 'corbeille') $('#trait').style.transform = `translate(${o.c-T.ic/2-T.v-.5+av-g}px,${cacheY}px)`; av += e;
+    let leve = 0; if (o.saut) { fini = false; const pose = o.saut.fin ? .4 : 1, u = (t-o.saut.t)/(600*Math.sqrt(pose));
+      if (u < 1) leve = Math.max(0, T.ic*.4*pose*4*u*(1-u)); else if (o.saut.fin) o.saut = null; else o.saut = {t, n:o.saut.n+1, fin:o.saut.n+1 >= 5 || fenetres.some(f => f.id === o.id)}; }
+    o.el.style.transform = `translate(${dx}px,${cacheY-leve}px) scale(${o.s})`; o.pt.style.transform = `translate(${o.c+dx-2}px,${T.y+T.hd-T.py*.4-2+cacheY}px)`;
+    if (sur && Math.abs(souris-(o.c+dx)) <= o.w*o.s/2) vise = {o, x:o.c+dx, y:T.y+T.py+T.ic*(1-o.s)-leve}; });
+  plaque.x0 = T.x-g; plaque.x1 = plaque.x0+T.l+total; plaque.place(plaque.x0, T.y+cacheY, T.l+total);
+  const b = $('#bulle'); if (vise && !document.querySelector('.menu.ouvert')) { if (b.textContent !== vise.o.nom) b.textContent = vise.o.nom; b.style.transform = `translate(${borne(vise.x-b.offsetWidth/2, 4, W-b.offsetWidth-4)}px,${Math.min(vise.y-6, T.y-3)-38}px)`; b.style.visibility = 'visible'; } else b.style.visibility = 'hidden';
+  if (fini) tourne = false; else requestAnimationFrame(image);
+}
+
+/* ================= Départ ================= */
+peindreFond(); montrerChamps(); mesurer();
+fenetre('photos', W*.09, H*.09, Math.min(420,W*.5), Math.min(300,H*.52));
+fenetre('notes', W*.5, H-Math.min(340,H*.6)-T.bas-T.hd*.35, Math.min(400,W*.46), Math.min(340,H*.6));
+const suivi = new ResizeObserver(() => { mesurer(); }); suivi.observe($('#ecran')); suivi.observe($('#zone'));
+}
+</script>
+</body>
+</html>
