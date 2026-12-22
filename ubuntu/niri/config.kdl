@@ -45,7 +45,8 @@ binds {
     Mod+Shift+Slash { show-hotkey-overlay; }
     Mod+T hotkey-overlay-title="Ouvrir un terminal" { spawn "foot"; }
     Mod+E hotkey-overlay-title="Ouvrir les fichiers" { spawn "nautilus" "--new-window"; }
-    Mod+Space hotkey-overlay-title="Ouvrir le menu Démarrer" { spawn "quickshell" "ipc" "-p" "/usr/share/taskbar-refont/dock" "call" "menu" "ouvrir" "demarrer"; }
+    // Windows garde Alt+Espace pour lui.
+    Mod+D hotkey-overlay-title="Ouvrir le menu Démarrer" { spawn "quickshell" "ipc" "-p" "/usr/share/taskbar-refont/dock" "call" "menu" "ouvrir" "demarrer"; }
     Mod+O repeat=false hotkey-overlay-title="Vue d'ensemble" { toggle-overview; }
     Mod+Q repeat=false hotkey-overlay-title="Fermer la fenêtre" { close-window; }
     Mod+Shift+E hotkey-overlay-title="Fermer Ubuntu" { quit; }

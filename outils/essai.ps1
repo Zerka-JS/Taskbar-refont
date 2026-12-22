@@ -274,11 +274,19 @@ if ($Scenario -eq 'ubuntu') {
         Write-Host "$_"
         if ("$_" -like 'MONTRER*') { Capturer '3-bureau-dans-windows' }
         if ("$_" -match '^TOUCHES (\w+)') {
-            # Alt et une touche, avec leur code matériel : c'est lui que WSLg transmet à Linux.
-            $touche = @{ T = 0x54, 0x14; O = 0x4F, 0x18; Espace = 0x20, 0x39 }[$Matches[1]]
+            # Chaque nombre réunit la touche de Windows et son code matériel : c'est lui que WSLg transmet à Linux.
+            $alt = 0x1238; $maj = 0x102A
+            $touches = switch ($Matches[1]) {
+                'T' { $alt, 0x5414 }
+                'O' { $alt, 0x4F18 }
+                'D' { $alt, 0x4420 }
+                'F11' { $alt, 0x7A57 }
+                'E' { $alt, $maj, 0x4512 }
+                'Entree' { 0x0D1C }
+            }
             Write-Host "  Fenêtre active : $([Essai.Entrees]::FenetreActive())"
             foreach ($options in 0, 2) {
-                foreach ($t in (0x12, 0x38), $touche) { [Essai.Entrees]::keybd_event($t[0], $t[1], $options, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+                foreach ($t in $touches) { [Essai.Entrees]::keybd_event($t -shr 8, $t -band 0xFF, $options, [IntPtr]::Zero); Start-Sleep -Milliseconds 80 }
             }
         }
     }

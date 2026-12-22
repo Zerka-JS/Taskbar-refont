@@ -93,11 +93,16 @@ jobs:
         shell: pwsh
         # Le compilateur C# livré avec Windows : le programme n'a besoin de rien d'autre.
         run: |
-          & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 `
-            /optimize+ /warnaserror+ /codepage:65001 /out:Installer-Taskbar-refont.exe `
+          $csc = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $options = '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/warnaserror+', '/codepage:65001'
+          # Le petit programme derrière le raccourci « Ubuntu niri », rangé dans l'installateur.
+          & $csc $options /out:lanceur.exe /win32icon:installateur\icone.ico /r:System.Windows.Forms.dll `
+            installateur\lanceur\Lanceur.cs installateur\FenetreUbuntu.cs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $csc $options /out:Installer-Taskbar-refont.exe `
             /win32icon:installateur\icone.ico /win32manifest:installateur\app.manifest `
             /resource:reglages-windhawk.json,reglages.json /resource:apercu.jpg,apercu.jpg `
-            /resource:installateur\ubuntu.jpg,ubuntu.jpg /resource:installateur\icone.ico,icone.ico `
+            /resource:installateur\ubuntu.jpg,ubuntu.jpg /resource:lanceur.exe,lanceur.exe `
             /resource:ubuntu\installer.sh,installer.sh /resource:bureau-niri.deb,bureau-niri.deb `
             /r:System.Web.Extensions.dll,System.Windows.Forms.dll,System.Drawing.dll,System.ServiceProcess.dll `
             installateur\*.cs

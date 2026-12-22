@@ -5,13 +5,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using Microsoft.Win32;
 
 namespace TaskbarRefont
@@ -22,7 +20,7 @@ namespace TaskbarRefont
     /// </summary>
     class Ubuntu
     {
-        public const string Nom = "Ubuntu-niri";
+        const string Nom = FenetreUbuntu.Distribution;
         const string Raccourci = "Ubuntu niri.lnk";
 
         // L'image officielle d'Ubuntu pour WSL. L'empreinte va avec la version : les changer ensemble.
@@ -115,50 +113,11 @@ namespace TaskbarRefont
         {
             etape("Le premier démarrage prend quelques secondes…", -1);
             Process.Start("explorer.exe", "\"" + Raccourcis().First() + "\"");
-            for (int i = 0; i < 240; i++)
-            {
-                Thread.Sleep(250);
-                IntPtr fenetre = FenetreDuBureau();
-                if (fenetre == IntPtr.Zero)
-                    continue;
-                Thread.Sleep(1000);   // le temps qu'elle prenne sa taille
-                SetForegroundWindow(fenetre);
-                return;
-            }
-            throw new Echec("Ubuntu met trop de temps à s'ouvrir. Redémarre le PC, puis essaie le raccourci « Ubuntu niri » du bureau.");
+            if (!FenetreUbuntu.Attendre())
+                throw new Echec("Ubuntu met trop de temps à s'ouvrir. Redémarre le PC, puis essaie le raccourci « Ubuntu niri » du bureau.");
         }
-
-        static IntPtr FenetreDuBureau()
-        {
-            IntPtr trouvee = IntPtr.Zero;
-            EnumWindows((fenetre, rien) =>
-            {
-                var classe = new StringBuilder(64);
-                var titre = new StringBuilder(128);
-                GetClassName(fenetre, classe, classe.Capacity);
-                GetWindowText(fenetre, titre, titre.Capacity);
-                // WSLg affiche les fenêtres de Linux dans des « RAIL_WINDOW », et peut ajouter le nom de la distribution au titre.
-                if (IsWindowVisible(fenetre) && classe.ToString() == "RAIL_WINDOW" && titre.ToString().StartsWith("Ubuntu niri"))
-                    trouvee = fenetre;
-                return trouvee == IntPtr.Zero;
-            }, IntPtr.Zero);
-            return trouvee;
-        }
-
-        delegate bool VoirFenetre(IntPtr fenetre, IntPtr rien);
-        [DllImport("user32.dll")] static extern bool EnumWindows(VoirFenetre voir, IntPtr rien);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr fenetre);
-        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr fenetre);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr fenetre, StringBuilder texte, int taille);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr fenetre, StringBuilder texte, int taille);
 
         // --- WSL ---
-
-        static string Chemin(string programme)
-        {
-            string recent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WSL", programme);
-            return File.Exists(recent) ? recent : Path.Combine(Environment.SystemDirectory, programme);
-        }
 
         /// <summary>Lance wsl.exe et renvoie son code. Chaque ligne va au journal, et à « ligne » si elle est donnée.</summary>
         static int Wsl(Action<string> ligne, params string[] options)
@@ -168,7 +127,7 @@ namespace TaskbarRefont
 
         static int Wsl(byte[] entree, Action<string> ligne, params string[] options)
         {
-            var infos = new ProcessStartInfo(Chemin("wsl.exe"), string.Join(" ", options.Select(Guillemets)))
+            var infos = new ProcessStartInfo(FenetreUbuntu.Wsl("wsl.exe"), string.Join(" ", options.Select(Guillemets)))
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,
@@ -257,7 +216,7 @@ namespace TaskbarRefont
         /// <summary>La version de WSL, ou null s'il n'est pas installé ou trop ancien pour la donner.</summary>
         static Version VersionWsl()
         {
-            if (!File.Exists(Chemin("wsl.exe")))
+            if (!File.Exists(FenetreUbuntu.Wsl("wsl.exe")))
                 return null;
             Version version = null;
             int code = Wsl(ligne =>
@@ -361,17 +320,15 @@ namespace TaskbarRefont
 
         static void PoserRaccourcis()
         {
-            string icone = Path.Combine(Dossier, "ubuntu-niri.ico");
-            File.WriteAllBytes(icone, Ressource("icone.ico"));
+            string lanceur = Path.Combine(Dossier, "Ubuntu niri.exe");
+            File.WriteAllBytes(lanceur, Ressource("lanceur.exe"));
             object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             foreach (string chemin in Raccourcis())
             {
                 object lien = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { chemin });
                 Action<string, string> mettre = (propriete, valeur) =>
                     lien.GetType().InvokeMember(propriete, BindingFlags.SetProperty, null, lien, new object[] { valeur });
-                mettre("TargetPath", Chemin("wslg.exe"));
-                mettre("Arguments", "-d " + Nom + " --cd ~ -- ubuntu-niri");
-                mettre("IconLocation", icone);
+                mettre("TargetPath", lanceur);
                 mettre("Description", "Ubuntu avec le bureau niri et son Dock en verre");
                 lien.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, lien, null);
             }

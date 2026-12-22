@@ -17,6 +17,9 @@ attendre() {   # secondes, commande… : vrai dès que la commande réussit
 capturer() { niri msg action screenshot-screen --path "$HOME/$1.png"; sleep 2; cp "$HOME/$1.png" "$captures/"; }
 fenetre() { niri msg windows | grep -q "App ID: \"$1\""; }
 couche() { niri msg layers | grep -q "\"$1\""; }
+taille() { niri msg outputs | sed -n 's/.*Current mode: \([0-9x]*\).*/\1/p'; }
+taille_autre() { [ "$(taille)" != "$plein" ]; }
+taille_pleine() { [ "$(taille)" = "$plein" ]; }
 vue() { niri msg overview-state | grep -q 'is open'; }
 prise() {   # la prise porte le nom de l'écran de niri : niri.wayland-1.507.sock
     NIRI_SOCKET=$(ls "$XDG_RUNTIME_DIR"/niri*.sock | head -n 1)
@@ -43,9 +46,15 @@ verifier 'Alt+T ouvre un terminal' attendre 15 fenetre foot
 echo 'TOUCHES O'
 verifier 'Alt+O ouvre la vue d'\''ensemble' attendre 8 vue
 niri msg action close-overview
-echo 'TOUCHES Espace'
-verifier 'Alt+Espace ouvre le menu Démarrer' attendre 8 couche menus
+echo 'TOUCHES D'
+verifier 'Alt+D ouvre le menu Démarrer' attendre 8 couche menus
 menu ''
+plein=$(taille)
+echo 'TOUCHES F11'
+verifier 'Alt+F11 passe Ubuntu dans une fenêtre' attendre 10 taille_autre
+echo "  En fenêtre : $(taille)"
+echo 'TOUCHES F11'
+verifier 'Alt+F11 revient au plein écran' attendre 10 taille_pleine
 
 niri msg action spawn -- nautilus --new-window
 verifier 'les fichiers s'\''ouvrent dans le bureau' attendre 30 fenetre org.gnome.Nautilus
@@ -65,9 +74,12 @@ sudo -n apt-get install -y -q --no-install-recommends x11-apps >/dev/null 2>&1
 niri msg action spawn -- xclock
 verifier 'un vieux programme X11 s'\''ouvre dans le bureau' attendre 20 fenetre XClock
 
-niri msg action quit --skip-confirmation
 ferme() { ! pgrep -x niri; }
-verifier 'le bureau se ferme' attendre 15 ferme
+echo 'TOUCHES E'   # niri demande de confirmer avec Entrée
+sleep 2; capturer niri-5-fermer
+echo 'TOUCHES Entree'
+verifier 'Alt+Maj+E puis Entrée ferme le bureau' attendre 15 ferme
+ferme || niri msg action quit --skip-confirmation
 echo '::group::Journal du bureau'
 sed 's/\x1b\[[0-9;]*m//g' "$journal" | grep -vE 'portal|dconf|GVFS|Tracker|upower' | tail -n 80 | cut -c1-300
 echo '::endgroup::'

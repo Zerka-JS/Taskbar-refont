@@ -60,7 +60,7 @@ Windows garde la touche Windows pour lui : dans niri, c'est **Alt** qui la rempl
 
 | Raccourci | Effet |
 | --- | --- |
-| `Alt+Espace` | Menu Démarrer |
+| `Alt+D` | Menu Démarrer |
 | `Alt+O` | Voir toutes les fenêtres |
 | `Alt+←` / `Alt+→` | Passer d'une fenêtre à l'autre |
 | `Alt+Maj+←` / `Alt+Maj+→` | Déplacer la fenêtre |
